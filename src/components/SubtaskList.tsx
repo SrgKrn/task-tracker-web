@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { addInputId, setOpen, startAdding, stopAdding, useAddingFor } from '../lib/expanded'
 import { Link, useNavigate } from 'react-router-dom'
 import { Menu, usePopoverMode } from './Popover'
@@ -6,15 +6,16 @@ import { PlayGlyph, Ring, StopGlyph, type RingState } from './Ring'
 import { Check, Plus } from './Icon'
 import { tap } from '../lib/haptics'
 import { describeError, useToast } from '../lib/Toast'
-import { useStatuses } from '../lib/queries/statuses'
-import { useCreateTask, useUpdateTask } from '../lib/queries/tasks'
+import { useCreateTask } from '../lib/queries/tasks'
+import { useSubtaskActions } from './useSubtaskActions'
 import { useMoveTask } from './useMoveTask'
 import { useDragSort } from './useDragSort'
-import { useActiveTimer, useStartTimer, useStopTimer } from '../lib/queries/timer'
 import { elapsedHours, formatClock, formatHoursRu, useTicker } from '../lib/time'
 import { isOverdue } from '../lib/tree'
 import { formatDueDate } from '../lib/period'
+import { COMPACT_SPRINT_LIMIT, matchesSubtask, previewSubtasks } from '../lib/subtaskView'
 import type { ActiveTimer, Status, Task } from '../lib/types'
+import './subtasks.css'
 
 interface SubtaskListProps {
   parent: Task
@@ -24,94 +25,59 @@ interface SubtaskListProps {
   /** в списке задач состав висит под строкой спринта с отступом; в карточке — во всю ширину */
   nested?: boolean
   id?: string
+  childQuery?: string
 }
 
-/**
- * Состав спринта: запуск учёта, закрытие и добавление подзадач прямо на месте —
- * без захода в карточку каждой. Правка часов, сроков и комментарии остаются в карточке.
- */
-export function SubtaskList({
-  parent,
-  subtasks,
-  hideDone = false,
-  nested = false,
-  id,
-}: SubtaskListProps) {
-  const { data: statuses = [] } = useStatuses()
-  const { data: activeTimer } = useActiveTimer()
-  const startTimer = useStartTimer()
-  const stopTimer = useStopTimer()
-  const updateTask = useUpdateTask()
-  const { showError, showSuccess } = useToast()
-  const onError = (error: unknown) => showError(describeError(error))
 
-  const statusById = useMemo(() => new Map(statuses.map((s) => [s.id, s])), [statuses])
-  // подзадачи переставляются долгим нажатием в любом режиме, как задачи в списке;
-  // не в «своём порядке» режим переключится сам (useMoveTask)
-  const moveTask = useMoveTask()
+export function SubtaskList({ parent, subtasks, hideDone = false, nested = false, id, childQuery = '' }: SubtaskListProps) {
+  const { activeTimer, isDone, rowProps } = useSubtaskActions()
+  const [expanded, setExpanded] = useState(false)
+  const listId = useId()
   const boxRef = useRef<HTMLDivElement>(null)
-  // «закрыть» ставит первый финальный статус. Если финальных нет вовсе,
-  // закрывать нечем — кнопку не показываем, а не придумываем статус за пользователя
-  const finalStatus = useMemo(
-    () => [...statuses].sort((a, b) => a.sort_order - b.sort_order).find((s) => s.is_final),
-    [statuses],
-  )
+  const titleRef = useRef<HTMLDivElement>(null)
+  const moveTask = useMoveTask()
+  const compact = nested && subtasks.length > COMPACT_SPRINT_LIMIT
+  const visible = (hideDone && !(compact && expanded)) ? subtasks.filter(task => !isDone(task)) : subtasks
+  const rows = compact && !expanded ? previewSubtasks(visible, activeTimer?.task_id, isDone, childQuery) : visible
+  const canSort = rows.length > 1 && (!compact || expanded)
+  useDragSort(boxRef, { enabled: canSort, onDrop: (from, to) => moveTask(rows, from, to) })
 
-  const visible = hideDone
-    ? subtasks.filter((t) => !(t.status_id && statusById.get(t.status_id)?.is_final))
-    : subtasks
-  const hiddenCount = subtasks.length - visible.length
-  useDragSort(boxRef, {
-    enabled: visible.length > 1,
-    onDrop: (from, to) => moveTask(visible, from, to),
-  })
-
-  function toggleDone(task: Task, isDone: boolean) {
-    if (!finalStatus) return
-    const previous = task.status_id
-    const next = isDone ? null : finalStatus.id
-    updateTask.mutate(
-      { id: task.id, fields: { status_id: next } },
-      {
-        onError,
-        onSuccess: () => {
-          if (!next) return
-          // закрытая подзадача больше не копит часы — как и перевод в финальный статус в карточке
-          if (activeTimer?.task_id === task.id) stopTimer.mutate(undefined, { onError })
-          showSuccess('Подзадача закрыта', {
-            label: 'Вернуть',
-            onAction: () => updateTask.mutate({ id: task.id, fields: { status_id: previous } }, { onError }),
-          })
-        },
-      },
+  if (compact) {
+    const matches = childQuery ? visible.filter(task => matchesSubtask(task, childQuery)).length : 0
+    const title = expanded ? 'Подзадачи · ' + subtasks.length :
+      childQuery ? 'Совпадения · ' + matches : rows.some(task => task.end_date) ? 'Ближайшие подзадачи' : 'Подзадачи'
+    function toggle() {
+      if (expanded) titleRef.current?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+      setExpanded(!expanded)
+      // Кнопка внизу переедет за новую последнюю строку. Оставляем фокус у начала состава.
+      titleRef.current?.focus({ preventScroll: true })
+    }
+    return (
+      <section id={id} className="sub-preview" aria-label={'Подзадачи спринта «' + parent.name + '»'}>
+        <div ref={titleRef} tabIndex={-1} className="sub-preview-title">{title}</div>
+        <div ref={boxRef} id={listId} className={canSort ? 'sortable' : undefined} data-revealed={expanded || undefined}>
+          {rows.map(task => <SubtaskRow key={task.id} {...rowProps(task)} layout="inline" />)}
+        </div>
+        {!rows.length && <p className="text-sm text-text-secondary">{childQuery ? 'Нет видимых совпадений' : 'Все подзадачи закрыты'}</p>}
+        <div className="sub-preview-footer">
+          <button type="button" className="sub-show-all" aria-controls={listId} aria-expanded={expanded} onClick={toggle}>
+            {expanded ? 'Свернуть' : 'Показать все'}
+          </button>
+          <AddSubtask parent={parent} onCreated={() => setExpanded(true)} />
+        </div>
+      </section>
     )
   }
-
   return (
     <div
       id={id}
       ref={boxRef}
-      className={`flex flex-col gap-1.5 ${visible.length > 1 ? 'sortable' : ''} ${nested ? 'ml-4 border-l border-divider pt-0.5 pb-3 pl-3' : ''}`}
+      className={`flex flex-col gap-1.5 ${canSort ? 'sortable' : ''} ${nested ? 'ml-4 border-l border-divider pt-0.5 pb-3 pl-3' : ''}`}
     >
-      {visible.map((task) => {
-        const status = task.status_id ? statusById.get(task.status_id) : undefined
-        return (
-          <div key={task.id} data-sort-row>
-          <SubtaskRow
-            task={task}
-            status={status}
-            activeTimer={activeTimer}
-            canClose={!!finalStatus}
-            onStart={() => startTimer.mutate(task.id, { onError })}
-            onStop={() => stopTimer.mutate(undefined, { onError })}
-            onToggleDone={() => toggleDone(task, !!status?.is_final)}
-          />
-          </div>
-        )
-      })}
+      {visible.map(task => <SubtaskRow key={task.id} {...rowProps(task)} />)}
 
-      {hiddenCount > 0 && (
-        <span className="px-1 text-sm text-text-secondary">Скрыто готовых: {hiddenCount}</span>
+      {visible.length < subtasks.length && (
+        <span className="px-1 text-sm text-text-secondary">Скрыто готовых: {subtasks.length - visible.length}</span>
       )}
 
       <AddSubtask parent={parent} />
@@ -119,7 +85,7 @@ export function SubtaskList({
   )
 }
 
-function SubtaskRow({
+export function SubtaskRow({
   task,
   status,
   activeTimer,
@@ -127,6 +93,12 @@ function SubtaskRow({
   onStart,
   onStop,
   onToggleDone,
+  layout = 'card',
+  number,
+  hint,
+  onOpen,
+  fromDesk,
+  scope = '',
 }: {
   task: Task
   status: Status | undefined
@@ -135,6 +107,12 @@ function SubtaskRow({
   onStart: () => void
   onStop: () => void
   onToggleDone: () => void
+  layout?: 'card' | 'inline' | 'desk'
+  number?: number
+  hint?: string
+  onOpen?: () => void
+  fromDesk?: string
+  scope?: string
 }) {
   const isRunning = activeTimer?.task_id === task.id
   useTicker(isRunning)
@@ -149,7 +127,8 @@ function SubtaskRow({
   const pct = hasPlan ? (fact / task.planned_hours) * 100 : 0
   const overdue = isOverdue(task, status)
   const ringState: RingState = done ? 'done' : pct > 100 ? 'over' : isRunning ? 'running' : 'idle'
-  const bg = isRunning ? 'var(--timer-bg)' : 'var(--surface-sunken)'
+  const dense = layout !== 'card'
+  const bg = isRunning ? 'var(--timer-bg)' : dense ? 'var(--surface)' : 'var(--surface-sunken)'
   // отклик кольца — только на смену, не при каждом открытии списка
   const [prevRunning, setPrevRunning] = useState(isRunning)
   const [ringChanged, setRingChanged] = useState(false)
@@ -165,8 +144,12 @@ function SubtaskRow({
 
   return (
     <div
-      className="flex min-h-12 items-center gap-2.5 rounded-sm py-2 pr-2.5 pl-2"
-      style={{ background: bg, boxShadow: isRunning ? 'inset 2px 0 0 var(--accent)' : undefined }}
+      data-sort-row
+      data-child={task.id}
+      className={dense ? 'sub-row' : 'flex min-h-12 items-center gap-2.5 rounded-sm py-2 pr-2.5 pl-2'}
+      data-layout={layout}
+      data-running={isRunning || undefined}
+      style={{ background: dense && !isRunning ? undefined : bg, boxShadow: isRunning ? 'inset 2px 0 0 var(--accent)' : undefined }}
       onContextMenu={(e) => {
         if (!popoverMode) return
         e.preventDefault()
@@ -179,16 +162,16 @@ function SubtaskRow({
           label="Действия с подзадачей"
           onClose={() => setMenuAt(null)}
           items={[
-            { label: 'Открыть', onSelect: () => navigate(`/tasks/${task.id}`) },
+            { label: 'Открыть', onSelect: () => { onOpen?.(); navigate(`/tasks/${task.id}${scope}`, { state: fromDesk ? { subtaskDesk: fromDesk } : null }) } },
             isRunning ? { label: 'Остановить учёт', onSelect: onStop } : { label: 'Начать учёт', onSelect: onStart },
             ...(canClose ? [{ label: done ? 'Вернуть в работу' : 'Готово', onSelect: onToggleDone }] : []),
           ]}
         />
       )}
       {/* как в строке задачи (0.60): под учётом центр кольца залит терракотой */}
-      <span key={isRunning ? 'run' : 'idle'} className={`relative shrink-0 rounded-full ${ringChanged ? (isRunning ? 'ring-pop ring-to-run' : 'ring-pop ring-to-idle') : ''}`}>
+      <span data-no-drag key={isRunning ? 'run' : 'idle'} className={`sub-ring relative shrink-0 rounded-full ${ringChanged ? (isRunning ? 'ring-pop ring-to-run' : 'ring-pop ring-to-idle') : ''}`}>
       <Ring
-        size={26}
+        size={dense ? 23 : 26}
         pct={done ? 100 : pct}
         state={ringState}
         centerBg={isRunning ? 'var(--accent)' : bg}
@@ -209,43 +192,52 @@ function SubtaskRow({
       </Ring>
       </span>
 
-      <Link to={`/tasks/${task.id}`} className="min-w-0 flex-1">
+      <Link to={`/tasks/${task.id}${scope}`} state={fromDesk ? { subtaskDesk: fromDesk } : undefined} onClick={onOpen} className={dense ? 'sub-name' : 'min-w-0 flex-1'}>
+        {number !== undefined && <small className="sub-number">{String(number).padStart(2, '0')}</small>}
+        <span className="min-w-0">
         <span
           title={task.name}
-          className={`block text-base leading-[1.3] ${done ? 'text-text-secondary line-through' : 'text-text'}`}
-          style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}
+          className={`block ${dense ? 'sub-label' : 'text-base leading-[1.3]'} ${done ? 'text-text-secondary line-through' : 'text-text'}`}
+          style={layout === 'desk' ? undefined : { display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}
         >
           {task.name}
         </span>
-        <span className="flex min-w-0 items-center gap-1.5 text-sm leading-[1.4] whitespace-nowrap text-text-secondary">
+        {hint && <small className="sub-hint">{hint}</small>}
+        </span>
+        {!dense && <span className="flex min-w-0 items-center gap-1.5 text-sm leading-[1.4] whitespace-nowrap text-text-secondary">
           <span className="tabular shrink-0 text-xs">{hours}</span>
           {due && (
             <span className={`truncate ${overdue ? 'font-medium text-danger-text' : ''}`}>
               · {overdue ? `просрочено, ${due.toLowerCase()}` : `до ${due.toLowerCase()}`}
             </span>
           )}
-        </span>
+        </span>}
       </Link>
 
-      {isRunning && activeTimer ? (
+      {dense && <span className={'sub-due' + (overdue ? ' text-danger-text' : '')} title={due || undefined}>
+        {isRunning && activeTimer ? <time>{formatClock(activeTimer.started_at)}</time> : due || (layout === 'desk' ? '—' : '')}
+      </span>}
+      {layout === 'desk' && <span className="sub-hours">{hours}</span>}
+      {!dense && isRunning && activeTimer ? (
         <span className="tabular shrink-0 font-mono text-sm font-medium text-accent-text">
           {formatClock(activeTimer.started_at)}
         </span>
       ) : canClose ? (
         <button
           type="button"
+          data-no-drag
+          title={done ? 'Вернуть в работу' : 'Закрыть подзадачу'}
           onClick={() => {
             tap()
             onToggleDone()
           }}
           aria-pressed={done}
           aria-label={done ? `Вернуть в работу: ${task.name}` : `Закрыть: ${task.name}`}
-          className={`hit-44 flex h-7 shrink-0 items-center gap-1 rounded-full px-2.5 text-xs font-medium ${
+          className={dense ? 'sub-done' : `hit-44 flex h-7 shrink-0 items-center gap-1 rounded-full px-2.5 text-xs font-medium ${
             done ? 'bg-success-soft text-success-text' : 'border border-border bg-surface text-text-secondary'
           }`}
         >
-          {done && <Check size={11} />}
-          {done ? 'Готово' : 'Закрыть'}
+          {dense ? <span>{done && <Check size={11}/>}</span> : <>{done && <Check size={11} />}{done ? 'Готово' : 'Закрыть'}</>}
         </button>
       ) : null}
     </div>
@@ -253,7 +245,7 @@ function SubtaskRow({
 }
 
 /** Название — и всё: значения групп подзадача берёт у спринта. */
-function AddSubtask({ parent }: { parent: Task }) {
+function AddSubtask({ parent, onCreated }: { parent: Task; onCreated?: () => void }) {
   const createTask = useCreateTask()
   const { showError } = useToast()
   const editing = useAddingFor() === parent.id
@@ -278,6 +270,7 @@ function AddSubtask({ parent }: { parent: Task }) {
         onSuccess: () => {
           setName('')
           setOpen(parent.id, true)
+          onCreated?.()
         },
       },
     )

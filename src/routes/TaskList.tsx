@@ -718,6 +718,7 @@ export function TaskList() {
                             onToggleDone={() => toggleDone(task)}
                             subtasks={childrenOf.get(task.id)}
                             forceExpanded={matchedInside.has(task.id)}
+                            childQuery={matchedInside.has(task.id) ? query : undefined}
                             hideDoneSubtasks={!view.showDone}
                             table={table}
                             onRename={(name) => updateTask.mutate({ id: task.id, fields: { name } }, { onError })}

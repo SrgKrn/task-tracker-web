@@ -1,6 +1,6 @@
 import {useState} from 'react'
 import {Link,useLocation,useNavigate} from 'react-router-dom'
-import {accountDestination,useAccountSharing,useSharingAction,type SharedListing} from '../lib/accountSharing'
+import {accountDestination,taskScope,useAccountSharing,useSharingAction,type SharedListing} from '../lib/accountSharing'
 import {ancestry,personName,roles,type Grant,type TeamData} from '../lib/team'
 import {grantLabel,grantQuery,roleName,taskCount} from '../lib/teamSharing'
 import {ArrowLeft,Book,Check,ChevronRight,Plus,Search,Shield,TabTasks,Users} from './Icon'
@@ -43,7 +43,7 @@ export function SharedInboxPreview({data,search}:{data:TeamData;search:string}){
 export function SidebarSharedFolder(){
   const {data}=useAccountSharing(), location=useLocation()
   if(!data?.grants.some(g=>g.person_id===data.me.id&&g.accepted))return null
-  const active=location.pathname.startsWith('/tasks')&&(!!location.search||data.tasks.some(t=>t.access<5&&location.pathname==='/tasks/'+t.id))
+  const active=location.pathname.startsWith('/tasks')&&(!!taskScope(new URLSearchParams(location.search))||data.tasks.some(t=>t.access<5&&location.pathname==='/tasks/'+t.id))
   return <Link to="/tasks?shared=1" aria-current={active?'page':undefined} className={'flex min-h-8 items-center gap-2.5 rounded-sm px-2.5 text-sm '+(active?'bg-surface-selected font-medium text-accent-text':'text-text-secondary hover:bg-surface-sunken')}>
     <Users size={15}/><span className="min-w-0 flex-1 truncate">Со мной поделились</span><span className="tabular text-xs">{data.tasks.filter(t=>t.access<5).length}</span>
   </Link>

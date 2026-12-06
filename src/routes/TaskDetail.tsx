@@ -1,6 +1,8 @@
 import { SprintComparison, AcceptanceCriteria, SprintTools } from '../components/ReviewTools'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { SprintDesk } from '../components/SprintDesk'
+import { COMPACT_SPRINT_LIMIT } from '../lib/subtaskView'
 import { TaskFeatureRows, TaskKpiPanel } from '../components/TaskFeatureRows'
 import { useTaskFeatures } from '../lib/queries/taskFeatures'
 import { taskUsesKpi } from '../lib/taskFeatures'
@@ -59,15 +61,16 @@ import { useTaskSort } from '../lib/taskSort'
 import { childrenByParent, deleteDescription, rollupFact, runningWithin } from '../lib/tree'
 
 export function TaskDetail() {
-  const scope=taskScope(new URLSearchParams(useLocation().search))
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
+  const location = useLocation()
   useEffect(()=>{if(id)sessionStorage.setItem("review.return",id)},[id])
   const { showError, showSuccess } = useToast()
   const onError = (error: unknown) => showError(describeError(error))
 
   const { data: task, isFetched } = useTask(id)
   const [params,setParams] = useSearchParams()
+  const scope = taskScope(params)
   const {data: workspaces} = useWorkspaces()
   const features = useTaskFeatures(task?.workspace_id,task?.id)
   const kpiEnabled = !!workspaces?.find(w=>w.id===task?.workspace_id)?.kpi_enabled
@@ -96,6 +99,16 @@ export function TaskDetail() {
   const manualSort = useTaskSort() === 'manual'
   const childrenOf = useMemo(() => childrenByParent(allTasks, manualSort), [allTasks, manualSort])
   const subtasks = (id && childrenOf.get(id)) || []
+  const hasDesk = !task?.parent_id && (subtasks.length > COMPACT_SPRINT_LIMIT || (subtasks.length > 0 && params.get('tab') === 'subtasks'))
+  const deskTab = hasDesk && params.get('tab') === 'subtasks'
+  function selectTab(tab: string) {
+    setParams(previous => {
+      const next = new URLSearchParams(previous)
+      if (tab === 'task') next.delete('tab')
+      else next.set('tab', tab)
+      return next
+    }, { replace: true })
+  }
   const parent = task?.parent_id ? allTasks.find((t) => t.id === task.parent_id) : undefined
 
   const [confirmingDelete, setConfirmingDelete] = useState(false)
@@ -153,6 +166,8 @@ export function TaskDetail() {
   const isSubtask = !!task.parent_id
   // куда возвращаться: у подзадачи — в её спринт, а не в общий список
   const backTo = scope ? '/tasks'+scope : parent ? `/tasks/${parent.id}` : '/tasks'
+  const fromDesk = !!parent && location.state?.subtaskDesk === parent.id
+  const goBack = () => fromDesk ? navigate(-1) : navigate(backTo)
 
   const done = !!status?.is_final
   const live = (isRunning || runningInside) && activeTimer ? elapsedHours(activeTimer.started_at) : 0
@@ -355,9 +370,9 @@ export function TaskDetail() {
           карточка открыта рядом со списком, «Назад» там нужен только к спринту (0.60) */}
       <div className="safe-top sticky top-0 z-20 bg-bg lg:pt-3">
         <div className="flex items-center justify-between gap-2 px-3 pt-2 pb-1">
-          <Button variant="ghost" className={`min-w-0 ${parent ? '' : 'lg:invisible'}`} onClick={() => navigate(backTo)}>
+          <Button variant="ghost" className={`min-w-0 ${parent ? '' : 'lg:invisible'}`} onClick={goBack}>
             <ArrowLeft size={16} />
-            <span className="truncate">{parent ? parent.name : 'Назад'}</span>
+            <span className="truncate">{fromDesk ? 'К подзадачам спринта' : parent ? parent.name : 'Назад'}</span>
           </Button>
           <div className="flex shrink-0 items-center gap-1">
             <button
@@ -391,7 +406,7 @@ export function TaskDetail() {
             </Button>
             <button
               type="button"
-              onClick={() => navigate('/tasks'+scope)}
+              onClick={() => fromDesk ? goBack() : navigate('/tasks'+scope)}
               aria-label="Закрыть карточку"
               title="Закрыть · Esc"
               className="hidden h-9 w-9 items-center justify-center rounded-sm text-text-secondary hover:bg-surface-sunken hover:text-text lg:flex"
@@ -485,10 +500,14 @@ export function TaskDetail() {
           </Link>
         )}
 
-        {hasKpi && <Segmented stretch value={kpiTab?'kpi':'task'} options={[{value:'task',label:'Задача'},{value:'kpi',label:'KPI'}]}
-          onChange={tab=>setParams(old=>{const p=new URLSearchParams(old);if(tab==='kpi')p.set('tab','kpi');else p.delete('tab');return p},{replace:true})}/>}
+        {(hasKpi || hasDesk) && <Segmented stretch value={deskTab ? 'subtasks' : kpiTab ? 'kpi' : 'task'}
+          options={[
+            { value: 'task', label: 'Задача' },
+            ...(hasDesk ? [{ value: 'subtasks', label: 'Подзадачи · ' + subtasks.length }] : []),
+            ...(hasKpi ? [{ value: 'kpi', label: 'KPI' }] : []),
+          ]} onChange={selectTab}/>}
         {features.isError && <p className="text-sm text-danger-text" role="alert">{describeError(features.error)}</p>}
-        {!kpiTab && <>
+        {!kpiTab && !deskTab && <>
         <SprintComparison key={task.id} task={task} total={fact}/>
         {/* факт и срок — одной плашкой во всю ширину (0.69). В половине ширины «10 ч 52 мин»
             обрезалось до «10 ч …»: главная цифра карточки не читалась. Полоска вместо кольца:
@@ -524,7 +543,7 @@ export function TaskDetail() {
         </>}
       </div>
 
-      {kpiTab ? (features.data
+      {deskTab ? <SprintDesk key={task.id} parent={task} subtasks={subtasks} fact={fact} scope={scope}/> : kpiTab ? (features.data
         ? <TaskKpiPanel key={task.id} task={task} data={features.data}/>
         : features.isLoading && <p className="px-5 py-3 text-sm text-text-secondary" role="status">Загружаем показатели…</p>) : <>
       <SprintTools key={task.id} task={task}/>
@@ -560,6 +579,7 @@ export function TaskDetail() {
               statuses={statuses}
               onApplyStatus={(statusId) => saveField({ status_id: statusId })}
               onNextSprint={() => setNextSprint(true)}
+              onOpenDesk={hasDesk ? () => { selectTab('subtasks'); document.querySelector('.task-detail-pane h1')?.scrollIntoView({ block: 'center' }) } : undefined}
             />
           </section>
         )}

@@ -42,6 +42,7 @@ interface TaskListItemProps {
   expandable?: boolean
   /** поиск нашёл совпадение внутри состава — показываем его, не дожидаясь нажатия */
   forceExpanded?: boolean
+  childQuery?: string
   hideDoneSubtasks?: boolean
   /** у подзадачи вне своего спринта: чья она, иначе «Созвон» непонятно к чему относится */
   parentName?: string
@@ -111,6 +112,7 @@ export function TaskListItem({
   subtasks,
   expandable = true,
   forceExpanded = false,
+  childQuery,
   hideDoneSubtasks = false,
   parentName,
   subtasksBelow = false,
@@ -683,7 +685,7 @@ export function TaskListItem({
 
         <Collapse open={open}>
           <div className="bg-surface pr-2 pl-12">
-            <SubtaskList id={`subtasks-${task.id}`} parent={task} subtasks={subtasks ?? []} hideDone={hideDoneSubtasks} nested />
+            <SubtaskList id={`subtasks-${task.id}`} parent={task} subtasks={subtasks ?? []} hideDone={hideDoneSubtasks} childQuery={childQuery} nested />
           </div>
         </Collapse>
       </div>
@@ -903,6 +905,7 @@ export function TaskListItem({
             parent={task}
             subtasks={subtasks ?? []}
             hideDone={hideDoneSubtasks}
+            childQuery={childQuery}
             nested
           />
         </div>

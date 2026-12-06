@@ -10,6 +10,7 @@ interface SprintCompositionProps {
   statuses: Status[]
   onApplyStatus: (statusId: string) => void
   onNextSprint: () => void
+  onOpenDesk?: () => void
 }
 
 /**
@@ -18,7 +19,7 @@ interface SprintCompositionProps {
  * разбирают, а не складываются в него: 10 часов на клиента не зависят от того,
  * сколько строк придумалось внутри.
  */
-export function SprintComposition({ task, subtasks, statuses, onApplyStatus, onNextSprint }: SprintCompositionProps) {
+export function SprintComposition({ task, subtasks, statuses, onApplyStatus, onNextSprint, onOpenDesk }: SprintCompositionProps) {
   const statusById = new Map(statuses.map((s) => [s.id, s]))
   const isDone = (t: Task) => !!t.status_id && !!statusById.get(t.status_id)?.is_final
   const doneCount = subtasks.filter(isDone).length
@@ -57,7 +58,11 @@ export function SprintComposition({ task, subtasks, statuses, onApplyStatus, onN
         </div>
       )}
 
-      <SubtaskList parent={task} subtasks={subtasks} />
+      {onOpenDesk
+        ? <button type="button" className="flex min-h-11 items-center justify-between rounded-sm border border-border px-3 text-sm text-text" onClick={onOpenDesk}>
+            Открыть состав спринта <ArrowRight size={15}/>
+          </button>
+        : <SubtaskList parent={task} subtasks={subtasks} />}
 
       <button
         type="button"
