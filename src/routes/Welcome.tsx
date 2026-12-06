@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Navigate, useNavigate } from 'react-router-dom'
+import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { PRESET_ICON } from '../components/PresetPreview'
 import { ArrowLeft, ChevronRight } from '../components/Icon'
 import { Button, ListGroup, Overline } from '../components/ui'
@@ -32,6 +32,8 @@ export function Welcome({ mode = 'first' }: { mode?: 'first' | 'new' }) {
   const isNew = mode === 'new'
   const { session, loading } = useAuth()
   const navigate = useNavigate()
+  const next=useLocation().state?.returnTo
+  const destination=typeof next==='string' && /^\/(?:tasks(?:[/?]|$)|team(?:\?|$))/.test(next) ? next : '/'
   const apply = useApplyPreset()
   const qc = useQueryClient()
   const { showError } = useToast()
@@ -73,7 +75,7 @@ export function Welcome({ mode = 'first' }: { mode?: 'first' | 'new' }) {
         onSuccess: async (r) => {
           await Promise.all([qc.refetchQueries({ queryKey: ['user_settings'] }), qc.refetchQueries({ queryKey: ['workspaces'] })])
           switchWorkspace(r.workspace, qc)
-          navigate('/', { replace: true })
+          navigate(destination, { replace: true })
         },
       },
     )

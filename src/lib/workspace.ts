@@ -49,6 +49,9 @@ export function useActiveWorkspaceId(): string {
 /** запросы, которые от пространства не зависят: их при смене не сбрасываем */
 const GLOBAL_KEYS = new Set([
   'workspaces',
+  'team-overview',
+  'team-discussion',
+  'team-invite-url',
   // обращения и админка не зависят от пространства
   'feedback',
   'feedback-shots',

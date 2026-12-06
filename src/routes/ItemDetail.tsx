@@ -1,12 +1,16 @@
 import { Brief } from '../components/ReviewTools'
+import { ItemSharing } from '../components/ItemSharing'
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { AttachmentsBlock } from '../components/AttachmentsBlock'
 import { TaskListItem } from '../components/TaskListItem'
 import { RateSheet } from '../components/RateSheet'
 import { formatRate, type RateCurrency } from '../lib/rate'
 import { ArrowLeft, ChevronDown, Drive } from '../components/Icon'
-import { EmptyState, FieldLabel, Overline, Segmented } from '../components/ui'
+import { EmptyState, FieldLabel, ListGroup, Overline, Segmented } from '../components/ui'
+import { useAccountSharing } from '../lib/accountSharing'
+import { ancestry } from '../lib/team'
 import { describeError, useToast } from '../lib/Toast'
 import { toDateString } from '../lib/period'
 import { useGroupModel, type GroupModel } from '../lib/groups'
@@ -17,7 +21,7 @@ import { useUpdateGroupItem } from '../lib/queries/groups'
 import { useItemActivity } from '../lib/queries/itemActivity'
 import { useStatuses } from '../lib/queries/statuses'
 import { useTasks } from '../lib/queries/tasks'
-import { useClientWork } from '../lib/workspace'
+import { activeWorkspaceId, switchWorkspace, useClientWork } from '../lib/workspace'
 import { useActiveTimer, useStartTimer, useStopTimer } from '../lib/queries/timer'
 import { entryMinutes, formatHoursMinutes, formatHoursRu } from '../lib/time'
 import { useTaskSort } from '../lib/taskSort'
@@ -47,6 +51,13 @@ export function ItemDetail() {
   const setTab = (t: Tab) => setParams(t === 'tasks' ? {} : { tab: t }, { replace: true })
 
   const model = useGroupModel()
+  const sharing = useAccountSharing()
+  const sharedItem = sharing.data?.items.find(value => value.id === id)
+  const ownWorkspace = sharedItem?.access === 5 ? sharedItem.workspace_id : undefined
+  const queryClient = useQueryClient()
+  useEffect(() => {
+    if (ownWorkspace && activeWorkspaceId() !== ownWorkspace) switchWorkspace(ownWorkspace, queryClient)
+  }, [ownWorkspace, queryClient])
   const clientWork = useClientWork()
   const { data: tasks = [] } = useTasks()
   const { data: statuses = [] } = useStatuses()
@@ -64,7 +75,22 @@ export function ItemDetail() {
   const activeCount = heads.filter((t) => !isDone(t)).length
   const closedCount = heads.length - activeCount
 
-  if (!item || !group) return null
+  if (!item || !group) {
+    if (sharedItem && sharedItem.access < 5) return <Navigate replace to={'/tasks?item=' + sharedItem.id}/>
+    const data = sharing.data
+    const placements = data?.nodes.filter(node => node.source_item === id && node.access > 0 && node.access < 5) ?? []
+    if (placements.length === 1) return <Navigate replace to={'/tasks?section=' + placements[0].id}/>
+    if (placements.length && data) return <main className="safe-top-page mx-auto grid max-w-lg gap-3 px-5 py-4">
+      <h1 className="text-xl font-semibold text-text">{placements[0].name}</h1>
+      <FieldLabel>Выберите проект</FieldLabel>
+      <ListGroup>{placements.map(node => <Link key={node.id} className="min-h-11 px-3 py-2 text-sm text-accent-text" to={'/tasks?section=' + node.id}>
+        {[node.workspace, ...ancestry(data.nodes, node.id).map(parent => parent.name)].join(' › ')}
+      </Link>)}</ListGroup>
+    </main>
+    if (model.loading || sharing.isPending || (ownWorkspace && activeWorkspaceId() !== ownWorkspace))
+      return <p className="px-5 py-4 text-sm text-text-secondary" role="status">Открываем карточку…</p>
+    return <EmptyState title="Карточка недоступна" action={<Link className="text-accent-text" to="/tasks">К моим задачам</Link>}/>
+  }
   const parent = item.parent_item_id ? model.itemById.get(item.parent_item_id) : undefined
   const parentGroup = parent ? model.groupById.get(parent.group_id) : undefined
   // что входит в это значение: проекты клиента и т. п.
@@ -99,6 +125,8 @@ export function ItemDetail() {
           </span>
         )}
       </div>
+
+      <ItemSharing key={item.id} itemId={item.id}/>
 
       {children.map((c) => (
         <div key={c.group.id} className="flex flex-col gap-1.5">

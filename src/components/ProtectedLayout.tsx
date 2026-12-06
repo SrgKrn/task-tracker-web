@@ -1,5 +1,6 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { useSharingSync } from '../lib/accountSharing'
 import { useAuth } from '../lib/AuthContext'
 import { useLiveTimerNotification } from '../lib/push'
 import { reportAppSeen } from '../lib/queries/feedback'
@@ -34,10 +35,11 @@ function useAppEffects() {
 
   // заголовок вкладки: экран или открытая задача, при учёте — время впереди (0.60)
   const { pathname } = useLocation()
+  const sharing = useSharingSync()
   const openId = pathname.match(/^\/tasks\/([^/]+)$/)?.[1]
   const { data: openTask } = useTask(openId && openId !== 'new' ? openId : undefined)
   useTicker(!!activeTimer)
-  const title = documentTitle(pathname, openTask?.name, activeTimer ? elapsedSeconds(activeTimer.started_at) : null)
+  const title = documentTitle(pathname, openTask?.name ?? sharing?.tasks.find(t=>t.id===openId)?.name, activeTimer ? elapsedSeconds(activeTimer.started_at) : null)
   useEffect(() => {
     document.title = title
   }, [title])
@@ -124,9 +126,10 @@ export function ProtectedLayout() {
  * старых версий базы колонки нет (undefined), и тогда никого никуда не уводим.
  */
 function OnboardingGate() {
+  const location=useLocation()
   const { data: settings, isLoading, isError } = useUserSettings()
   if (isLoading) return null
-  if (!isError && (settings === null || settings?.onboarded_at === null)) return <Navigate to="/welcome" replace />
+  if (!isError && (settings === null || settings?.onboarded_at === null)) return <Navigate to="/welcome" state={{returnTo:location.pathname+location.search}} replace />
   return <WorkspaceGate />
 }
 

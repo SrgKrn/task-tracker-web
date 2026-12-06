@@ -3,6 +3,7 @@ import { Eye, EyeOff } from '../components/Icon'
 import { FieldLabel, Segmented } from '../components/ui'
 import { PasswordRules } from '../components/PasswordRules'
 import { MIN_PASSWORD, isStrongPassword } from '../lib/password'
+import { pendingInvitation } from '../lib/collaboration'
 import { supabase } from '../lib/supabaseClient'
 
 /** поле входа: почта, пароль, повтор пароля */
@@ -88,7 +89,7 @@ export function Login() {
         const { error } = await supabase.auth.signInWithPassword({ email, password })
         if (error) throw error
       } else if (screen === 'signup') {
-        const { data, error } = await supabase.auth.signUp({ email, password })
+        const { data, error } = await supabase.auth.signUp({ email, password, options: pendingInvitation() ? {emailRedirectTo:window.location.origin+'/join'} : undefined })
         if (error) throw error
         // подтверждение почты может быть выключено в настройках проекта: если сессия
         // пришла сразу, пользователь уже внутри и просить его «проверить почту» — врать

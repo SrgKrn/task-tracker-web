@@ -8,7 +8,7 @@ import { Plus } from './Icon'
 import { NAV_TABS, type NavTab } from './navTabs'
 
 /**
- * Нижняя панель телефона — парящая «пилюля», как в Telegram: четыре вкладки, активная —
+ * Нижняя панель телефона — парящая «пилюля», как в Telegram: активная вкладка —
  * в мягкой подложке; «Новая задача» — отдельный кружок справа. Пока открыта клавиатура,
  * панель прячется: над клавиатурой она только закрывала поле.
  *
@@ -44,6 +44,7 @@ export function BottomTabBar({ onCreate }: { onCreate: () => void }) {
       <Link
         key={tab.to}
         to={tab.to}
+        aria-label={tab.label}
         data-tip={tab.tip}
         aria-current={active ? 'page' : undefined}
         className={`relative z-10 flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-full text-xs font-medium ${
@@ -53,7 +54,7 @@ export function BottomTabBar({ onCreate }: { onCreate: () => void }) {
         <span className={`tab-icon ${active ? 'text-accent' : ''}`} data-active={active || undefined}>
           <tab.Icon size={20} />
         </span>
-        <span className="tab-label truncate">{tab.label}</span>
+        <span className="tab-label truncate">{tab.shortLabel??tab.label}</span>
       </Link>
     )
   }

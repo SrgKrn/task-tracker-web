@@ -1,4 +1,5 @@
 import { focusOnOpen } from '../lib/device'
+import {useAccountSharing,useTeamDiscussion} from '../lib/accountSharing'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { landComment, launchComment } from '../lib/flight'
 import { EmptyState, Overline, Sheet, SheetActions, fieldClass } from './ui'
@@ -23,6 +24,7 @@ import { UpgradeNote, useGate } from './Upgrade'
 const ADJUSTMENTS: [string, string, string] = ['правка', 'правки', 'правок']
 
 type TimelineRow =
+  | { kind: 'colleague'; at: string; author: string; body: string }
   | { kind: 'timer'; at: string; entry: TimeEntry }
   | { kind: 'adjustment'; at: string; entry: TimeEntry; count: number; seconds: number }
   | { kind: 'comment'; at: string; comment: Comment }
@@ -63,6 +65,10 @@ export function TaskTimeline({ taskId, isRunning }: { taskId: string; isRunning:
   const [editing, setEditing] = useState<Comment | null>(null)
   const { data: entries = [] } = useTimeEntries(taskId)
   const { data: comments = [] } = useComments(taskId)
+  const sharing=useAccountSharing()
+  const discussion=useTeamDiscussion(sharing.data?.tasks.some(t=>t.id===taskId)?taskId:undefined)
+  const others=(discussion.data??[]).filter(c=>c.author_id!==sharing.data?.me.id)
+  const attributed=new Set(others.map(c=>c.id))
   // только что отправленный комментарий прилетает из поля на своё место в ленте (0.60)
   const feedRef = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => landComment(taskId, feedRef.current), [taskId, comments])
@@ -100,7 +106,8 @@ export function TaskTimeline({ taskId, isRunning }: { taskId: string; isRunning:
           : { kind: 'adjustment', at: entry.created_at, entry, count: 1, seconds: entrySeconds(entry) },
       ),
     ...adjustmentRows,
-    ...comments.map((comment): TimelineRow => ({ kind: 'comment', at: comment.created_at, comment })),
+    ...comments.filter(c=>!attributed.has(c.id)).map((comment): TimelineRow => ({ kind: 'comment', at: comment.created_at, comment })),
+    ...others.map((c):TimelineRow=>({kind:'colleague',at:c.created_at,author:c.author,body:c.body})),
     // файл — тоже событие в истории задачи: видно, когда пришёл договор или макет
     ...files.map((file): TimelineRow => ({ kind: 'file', at: file.created_at, file })),
   ]
@@ -167,6 +174,8 @@ export function TaskTimeline({ taskId, isRunning }: { taskId: string; isRunning:
                           <span className="text-text-secondary"> · {plural(row.count, ADJUSTMENTS)} за день</span>
                         )}
                       </button>
+                    ) : row.kind === 'colleague' ? (
+                      <div className="text-base leading-[1.4] text-text"><strong className="block text-xs font-medium text-text-secondary">{row.author}</strong><p className="whitespace-pre-wrap break-words">{row.body}</p></div>
                     ) : row.kind === 'comment' ? (
                       // свой комментарий — нажатием править или удалить
                       <button

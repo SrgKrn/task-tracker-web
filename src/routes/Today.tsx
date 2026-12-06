@@ -674,6 +674,10 @@ export function Today() {
         </div>
       </div>
 
+      <Link to="/team" className="mx-5 mb-3 flex min-h-11 items-center gap-3 rounded-md border border-border bg-surface px-3 py-2 text-sm hover:bg-surface-hover lg:hidden">
+        <span><strong className="block text-text">Совместная работа</strong><span className="text-xs text-text-secondary">Пригласить в задачу или раздел</span></span>
+        <span className="ml-auto text-accent-text" aria-hidden="true">→</span>
+      </Link>
       {desktop ? (
         <>
           {editing && (

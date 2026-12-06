@@ -1,5 +1,7 @@
 import { Filters,Limits,StageLoad } from '../components/ReviewTools'
 import { ProfileButton } from '../components/Avatar'
+import {SharedInboxPreview} from '../components/SharedTaskFolders'
+import {useAccountSharing} from '../lib/accountSharing'
 import { useTip } from '../lib/tips'
 import { WorkspaceTag } from '../components/Workspaces'
 import { useEffect, useCallback, useMemo, useRef, useState } from 'react'
@@ -68,6 +70,13 @@ interface ListView {
 const DEFAULT_VIEW: ListView = { sections: 'stage', collapsed: {}, showDone: true }
 
 export function TaskList() {
+  const sharing=useAccountSharing()
+  const sharedCounts=useMemo(()=>{
+    const counts=new Map<string,number>()
+    for(const member of sharing.data?.taskMembers??[])counts.set(member.task_id,(counts.get(member.task_id)??0)+1)
+    return counts
+  },[sharing.data])
+  const hasIncoming=sharing.data?.grants.some(g=>g.person_id===sharing.data?.me.id&&g.accepted)
   const { data: tasks = [], isLoading } = useTasks()
   const model = useGroupModel()
   const { data: statuses = [] } = useStatuses()
@@ -487,8 +496,8 @@ export function TaskList() {
             <WorkspaceTag className="mb-1 self-start" />
             <h1 className="truncate text-2xl font-semibold tracking-[-0.02em] text-text">{table && folder ? folder.name : 'Задачи'}</h1>
             <Overline>
-              {plural(activeHeads.length, ACTIVE_TASKS)} ·{' '}
-              <FactSum tasks={activeHeads} childrenOf={childrenOf} activeTimer={activeTimer} plan={totalPlan} />
+              {hasIncoming&&!folder?<>{activeHeads.length} личных в работе · {sharing.data?.tasks.filter(t=>t.access<5&&!t.done).length} общих в работе</>:
+                <>{plural(activeHeads.length, ACTIVE_TASKS)} · <FactSum tasks={activeHeads} childrenOf={childrenOf} activeTimer={activeTimer} plan={totalPlan} /></>}
             </Overline>
           </div>
           {/* вид — у заголовка, а не в строке поиска: в узком списке поиску нужно место (0.64) */}
@@ -574,6 +583,7 @@ export function TaskList() {
         </div>
       )}
 
+      {sharing.data&&!folder&&!filtersActive&&<SharedInboxPreview data={sharing.data} search={search}/>}
       {suggestGroups && (
         <div className="px-5 pb-2.5">
           <Link
@@ -689,7 +699,7 @@ export function TaskList() {
                             task={task}
                             badge={<PriorityBadge task={task} method={method} today={today} />}
                             status={task.status_id ? statusById.get(task.status_id) : undefined}
-                            label={model.listLabel(task)}
+                            label={[model.listLabel(task),(sharedCounts.get(task.id)??0)>1?'Совместно · '+sharedCounts.get(task.id):''].filter(Boolean).join(' · ')}
                             color={model.colorOf(task)}
                             showStage={sectionsBy !== 'stage'}
                             activeTimer={activeTimer}
@@ -722,7 +732,7 @@ export function TaskList() {
                 </div>
               )
             })}
-            {sections.length === 0 &&
+            {sections.length === 0 && !(tasks.length===0&&hasIncoming&&!folder&&!filtersActive&&!query) &&
               (tasks.length === 0 ? (
                 <EmptyState
                   title="Создайте первую задачу"

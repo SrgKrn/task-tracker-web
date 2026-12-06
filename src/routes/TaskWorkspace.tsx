@@ -1,11 +1,15 @@
-import { useMemo, useRef, useState } from 'react'
-import { Outlet, useLocation } from 'react-router-dom'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {useQueryClient} from '@tanstack/react-query'
+import { Outlet, useLocation, useMatch } from 'react-router-dom'
+import {sharedListing,taskScope,useAccountSharing} from '../lib/accountSharing'
+import {SharedContext,SharedTaskList} from '../components/SharedTaskFolders'
+import {SharedTaskDetail} from './SharedTaskDetail'
 import { Ring } from '../components/Ring'
 import { Overline } from '../components/ui'
 import { currentWeekRange, todayStr } from '../lib/period'
 import { useTimeEntriesInRange } from '../lib/queries/dashboard'
 import { useTasks } from '../lib/queries/tasks'
-import { useActiveWorkspace } from '../lib/workspace'
+import {activeWorkspaceId,switchWorkspace,useActiveWorkspace} from '../lib/workspace'
 import { dayNormFor, normSettingsOf } from '../lib/norm'
 import { entryMinutes, formatHoursRu } from '../lib/time'
 import { TaskList } from './TaskList'
@@ -131,12 +135,24 @@ function PaneSplitter({ width, onChange }: { width: number; onChange: (w: number
 
 export function TaskWorkspace() {
   const location = useLocation()
+  const selected=useMatch('/tasks/:id')?.params.id
+  const sharing=useAccountSharing()
+  const task=sharing.data?.tasks.find(t=>t.id===selected)
+  const sharedTask=task&&task.access<5?task:undefined
+  const ownWorkspace=task?.access===5?task.workspace_id:undefined
+  const qc=useQueryClient()
+  useEffect(()=>{
+    if(ownWorkspace&&activeWorkspaceId()!==ownWorkspace)switchWorkspace(ownWorkspace,qc)
+  },[selected,ownWorkspace,qc])
+  const scope=taskScope(new URLSearchParams(location.search))||(sharedTask?'?shared=1':'')
+  const listing=scope&&sharing.data?sharedListing(sharing.data,scope):null
   const hasDetail = location.pathname !== '/tasks'
   const dir = useNavDirection(location.pathname)
   const desktop = useMediaQuery('(min-width: 1024px)')
   const [listWidth, setListWidth] = useState(loadListWidth)
   // доска и календарь (0.64) — во всю ширину, карточка открывается справа своей ширины
-  const wide = useTaskView()[0] !== 'list'
+  const view=useTaskView()[0]
+  const wide = !scope&&view !== 'list'
 
   return (
     <div className="lg:flex lg:items-start" style={desktop ? ({ '--list-w': `${listWidth}px` } as React.CSSProperties) : undefined}>
@@ -144,20 +160,21 @@ export function TaskWorkspace() {
         className={`${hasDetail ? 'hidden lg:block' : 'block'} task-list-pane sc lg:sc-fade`}
         data-wide={wide || undefined}
       >
-        <TaskList />
+        {scope?(sharing.data&&listing?<SharedTaskList key={scope} data={sharing.data} listing={listing} scope={scope} selected={selected}/>:<p className="p-5 text-sm text-text-secondary" role="status">{sharing.isError?'Не удалось загрузить общие задачи.':'Загружаем задачи…'}</p>):<TaskList />}
       </div>
       <PaneSplitter width={listWidth} onChange={setListWidth} />
       <div
-        className={`${hasDetail ? 'block' : wide ? 'hidden' : 'hidden lg:flex lg:items-center lg:justify-center'} task-detail-pane min-w-0 flex-1`}
+        className={`${hasDetail ? 'block' : wide ? 'hidden' : scope ? 'hidden lg:block' : 'hidden lg:flex lg:items-center lg:justify-center'} task-detail-pane min-w-0 flex-1`}
         data-wide={wide || undefined}
       >
         {hasDetail ? (
           // карточка въезжает справа, как экран в iOS; соседняя — тоже, «назад» — слева
           <div key={location.pathname} className="route-enter lg:min-h-full" data-dir={dir}>
-            <Outlet />
+            {sharedTask&&sharing.data?<SharedTaskDetail key={sharedTask.id} task={sharedTask} data={sharing.data} scope={scope}/>:
+              selected&&selected!=='new'&&sharing.isPending?null:<Outlet />}
           </div>
         ) : (
-          <TaskWorkspaceEmpty />
+          scope?(sharing.data&&listing?<SharedContext key={scope} data={sharing.data} listing={listing}/>:null):<TaskWorkspaceEmpty />
         )}
       </div>
     </div>

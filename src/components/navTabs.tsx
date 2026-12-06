@@ -1,4 +1,4 @@
-import { TabFocus, TabSummary, TabTasks, TabToday } from './Icon'
+import { TabFocus, TabSummary, TabTasks, TabToday, Users } from './Icon'
 
 /**
  * Разделы приложения — одна конфигурация для нижней панели и бокового меню. Раньше их
@@ -8,6 +8,7 @@ import { TabFocus, TabSummary, TabTasks, TabToday } from './Icon'
 export interface NavTab {
   to: string
   label: string
+  shortLabel?: string
   /** подсказка знакомства у вкладки (0.65.3) */
   tip?: 'summary' | 'focus'
   match: (pathname: string) => boolean
@@ -20,6 +21,7 @@ export const PROFILE_SECTIONS = ['/settings', '/groups', '/items', '/statuses', 
 export const NAV_TABS: NavTab[] = [
   { to: '/', label: 'Сегодня', match: (p) => p === '/', Icon: TabToday },
   { to: '/tasks', label: 'Задачи', match: (p) => p.startsWith('/tasks'), Icon: TabTasks },
+  { to: '/team', label: 'Совместная работа', shortLabel: 'Вместе', match: (p) => p === '/team', Icon: Users },
   { to: '/dashboard', label: 'Сводка', match: (p) => p === '/dashboard', Icon: TabSummary, tip: 'summary' },
   // «Фокус» встал на место «Ещё»; настройки — в профиле (кружок справа вверху)
   { to: '/focus', label: 'Фокус', match: (p) => p === '/focus', Icon: TabFocus, tip: 'focus' },

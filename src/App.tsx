@@ -1,6 +1,9 @@
 import { SettingsShell } from './components/SettingsMenu'
 import { lazy, Suspense } from 'react'
-import { Navigate, Route, Routes, useParams } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
+import { TeamWorkspace } from './routes/TeamWorkspace'
+import { TeamJoin } from './routes/TeamJoin'
+import { pendingInvitation } from './lib/collaboration'
 import { ProtectedLayout } from './components/ProtectedLayout'
 import { useAuth } from './lib/AuthContext'
 import { Dashboard } from './routes/Dashboard'
@@ -55,13 +58,17 @@ function LegacyItemRedirect() {
 
 function LoginRoute() {
   const { session } = useAuth()
-  if (session) return <Navigate to="/" replace />
+  if (session) return <Navigate to={pendingInvitation()?'/join':'/'} replace />
   return <Login />
 }
 
 export default function App() {
+  const { session } = useAuth()
+  const location = useLocation()
+  if (location.pathname === '/' && session && pendingInvitation()) return <Navigate to="/join" replace />
   return (
     <Routes>
+      <Route path="/join" element={<TeamJoin />} />
       <Route path="/login" element={<LoginRoute />} />
       {/* отчёт клиенту по ссылке — без входа и без оболочки приложения */}
       <Route
@@ -79,6 +86,7 @@ export default function App() {
       <Route path="/workspaces/new" element={<Welcome mode="new" />} />
       <Route element={<ProtectedLayout />}>
         <Route path="/" element={<Today />} />
+        <Route path="/team" element={<TeamWorkspace/>}/>
         <Route path="/tasks" element={<TaskWorkspace />}>
           <Route path="new" element={<NewTask />} />
           <Route path=":id" element={<TaskDetail />} />

@@ -1,10 +1,12 @@
 import { SprintComparison, AcceptanceCriteria, SprintTools } from '../components/ReviewTools'
 import { useEffect, useMemo, useState } from 'react'
-import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { TaskFeatureRows, TaskKpiPanel } from '../components/TaskFeatureRows'
 import { useTaskFeatures } from '../lib/queries/taskFeatures'
 import { taskUsesKpi } from '../lib/taskFeatures'
 import { useWorkspaces } from '../lib/workspace'
+import { TeamTaskLink } from '../components/TeamTaskLink'
+import { taskScope } from '../lib/accountSharing'
 import { AttachmentsBlock } from '../components/AttachmentsBlock'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { DatePicker } from '../components/DatePicker'
@@ -57,6 +59,7 @@ import { useTaskSort } from '../lib/taskSort'
 import { childrenByParent, deleteDescription, rollupFact, runningWithin } from '../lib/tree'
 
 export function TaskDetail() {
+  const scope=taskScope(new URLSearchParams(useLocation().search))
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   useEffect(()=>{if(id)sessionStorage.setItem("review.return",id)},[id])
@@ -149,7 +152,7 @@ export function TaskDetail() {
 
   const isSubtask = !!task.parent_id
   // куда возвращаться: у подзадачи — в её спринт, а не в общий список
-  const backTo = parent ? `/tasks/${parent.id}` : '/tasks'
+  const backTo = scope ? '/tasks'+scope : parent ? `/tasks/${parent.id}` : '/tasks'
 
   const done = !!status?.is_final
   const live = (isRunning || runningInside) && activeTimer ? elapsedHours(activeTimer.started_at) : 0
@@ -388,7 +391,7 @@ export function TaskDetail() {
             </Button>
             <button
               type="button"
-              onClick={() => navigate('/tasks')}
+              onClick={() => navigate('/tasks'+scope)}
               aria-label="Закрыть карточку"
               title="Закрыть · Esc"
               className="hidden h-9 w-9 items-center justify-center rounded-sm text-text-secondary hover:bg-surface-sunken hover:text-text lg:flex"
@@ -475,6 +478,7 @@ export function TaskDetail() {
           </h1>
         )}
 
+        <TeamTaskLink id={task.id}/>
         {original && original.name !== task.name && (
           <Link to={`/tasks/${original.id}`} className="-mt-1.5 truncate text-sm text-text-secondary">
             Продолжение: <span className="text-accent-text">{original.name}</span>
