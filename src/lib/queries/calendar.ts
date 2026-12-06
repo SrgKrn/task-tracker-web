@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { toDateString } from '../period'
+
 import { supabase } from '../supabaseClient'
 import { UserError } from '../Toast'
 import type { CalendarEvent, CalendarSource } from '../types'
@@ -103,39 +103,9 @@ export function useLogMeeting() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async ({ event, taskId }: { event: CalendarEvent; taskId: string }) => {
-      // сначала помечаем встречу: двойное нажатие не запишет её дважды
-      const { data: claimed, error: claimError } = await supabase
-        .from('calendar_events')
-        .update({ status: 'logged', task_id: taskId })
-        .eq('id', event.id)
-        .eq('status', 'new')
-        .select('id')
-      if (claimError) throw claimError
-      if (!claimed?.length) throw new UserError('Эта встреча уже засчитана')
-      const minutes = Math.round((new Date(event.ends_at).getTime() - new Date(event.starts_at).getTime()) / 60_000)
-      const { data: entry, error } = await supabase
-        .from('time_entries')
-        .insert({
-          task_id: taskId,
-          entry_type: 'timer',
-          started_at: event.starts_at,
-          ended_at: event.ends_at,
-          duration_minutes: minutes,
-          note: event.title,
-          effective_date: toDateString(new Date(event.starts_at)),
-        })
-        .select('id')
-        .single()
-      if (error) {
-        await supabase.from('calendar_events').update({ status: 'new', task_id: null }).eq('id', event.id)
-        throw error
-      }
-      await supabase.from('calendar_events').update({ entry_id: entry.id }).eq('id', event.id)
-      const key = titleKey(event.title)
-      if (key) {
-        await supabase.from('calendar_rules').upsert({ title_key: key, task_id: taskId, updated_at: new Date().toISOString() })
-      }
-      return minutes
+      const {data,error}=await supabase.rpc('log_free_meeting',{p_event:event.id,p_task:taskId,p_zone:Intl.DateTimeFormat().resolvedOptions().timeZone,p_title_key:titleKey(event.title)})
+      if(error)throw error
+      return Number(data)
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['calendar_events'] })

@@ -1,3 +1,4 @@
+import { buildPlan } from '../lib/focus'
 import { Chip, Segmented } from './ui'
 import { FOCUS_CHANGES, FOCUS_INFO } from '../lib/focus'
 import { useFocusPrefs } from '../lib/queries/focus'
@@ -67,6 +68,7 @@ export function FocusSettingsForm() {
           <Choice label="Отдых" value={d.rest} options={[20, 30]} onChange={(v) => setSettings({ ...settings, deep: { ...d, rest: v } })} />
         </>
       )}
+      <div className="review-cycle" data-feature="80" aria-label="Предпросмотр цикла">{buildPlan(mode,settings).map((phase,i)=><span key={i} style={{flexGrow:phase.seconds}} data-kind={phase.kind}>{phase.kind==='work'?'Работа':'Отдых'} {phase.seconds/60}′</span>)}</div>
       <p className="text-sm text-text-secondary">Новые длительности — со следующей сессии; идущая доработает по старым.</p>
     </div>
   )

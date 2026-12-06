@@ -1,3 +1,4 @@
+import { Structure } from '../components/ReviewTools'
 import { useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ConfirmDialog } from '../components/ConfirmDialog'
@@ -162,7 +163,7 @@ export function GroupsCanvas() {
         <ArrowLeft size={15} />
         Профиль
       </button>
-      <h1 className="mb-1 text-xl font-semibold tracking-[-0.01em] text-text">Структура</h1>
+      <h1 className="mb-1 text-xl font-semibold tracking-[-0.01em] text-text">Структура</h1><Structure/>
       <p className="mb-4 text-sm text-text-secondary">
         Группы — то, по чему раскладываются задачи. Стрелка «входит в»: выберете проект в задаче — клиент подставится сам.
       </p>

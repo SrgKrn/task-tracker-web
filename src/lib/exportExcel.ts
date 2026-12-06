@@ -585,6 +585,7 @@ export function buildClientWorkbook(s: ClientSnapshot): ExcelJS.Workbook {
     row.getCell(2).numFmt = HOURS
   }
 
+  if(s.results?.length){const res=wb.addWorksheet('Результаты');res.addRow(['Дата','Результат','Запись']);for(const r of s.results)res.addRow([r.date,r.text,r.source]);res.getColumn(2).width=65}
   const journal = s.journal ?? []
   if (journal.length) {
     const j = sheet(wb, 'Что сделано', [

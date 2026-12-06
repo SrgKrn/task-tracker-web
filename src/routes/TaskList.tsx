@@ -1,7 +1,8 @@
+import { Filters,Limits } from '../components/ReviewTools'
 import { ProfileButton } from '../components/Avatar'
 import { useTip } from '../lib/tips'
 import { WorkspaceTag } from '../components/Workspaces'
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useEffect, useCallback, useMemo, useRef, useState } from 'react'
 import { Link, useMatch, useNavigate } from 'react-router-dom'
 import { useDeferredDelete } from '../components/useDeferredDelete'
 import { useRevealOnLoad } from '../lib/reveal'
@@ -93,6 +94,29 @@ export function TaskList() {
   const openMatch = useMatch('/tasks/:id')?.params.id
   const openId = openMatch && openMatch !== 'new' ? openMatch : undefined
 
+  useEffect(() => {
+    if (openId) { sessionStorage.setItem('review.return', openId); return }
+    const previous = sessionStorage.getItem('review.return')
+    if (!previous) return
+    const selector = 'a[href="/tasks/' + CSS.escape(previous) + '"]'
+    let marked: HTMLElement | null = null
+    function locate() {
+      const row = Array.from(document.querySelectorAll<HTMLElement>(selector)).find(el => el.offsetWidth > 0 && !el.closest('[aria-hidden="true"]'))
+      if (!row || row === marked) return
+      marked = row
+      row.scrollIntoView({block:'nearest',behavior:'instant'})
+      row.classList.add('review-return')
+    }
+    const observer = new MutationObserver(locate)
+    observer.observe(document.body, {subtree:true, childList:true})
+    const frame = requestAnimationFrame(locate)
+    const timer = window.setTimeout(() => {
+      observer.disconnect()
+      marked?.classList.remove('review-return')
+      if (sessionStorage.getItem('review.return') === previous) sessionStorage.removeItem('review.return')
+    }, 1700)
+    return () => { observer.disconnect(); cancelAnimationFrame(frame); clearTimeout(timer) }
+  }, [openId])
   const [search, setSearch] = useState('')
   const [periodFrom, setPeriodFrom] = useState('')
   const [periodTo, setPeriodTo] = useState('')
@@ -780,6 +804,8 @@ export function TaskList() {
         }
       >
         <div className="flex flex-col gap-1.5">
+          <Filters summary={[view.showDone?'Все статусы':'Только открытые',folder?.name,search&&'Поиск · '+search,periodFrom&&'С '+periodFrom,periodTo&&'По '+periodTo,...Object.values(selected).flatMap(set=>Array.from(set).map(k=>model.itemById.get(k)?.name??'Без значения'))].filter(Boolean).join(' · ')} value={{search,periodFrom,periodTo,view,folderKey,selected:Object.fromEntries(Object.entries(selected).map(([k,v])=>[k,[...v]]))}} apply={v=>{setSearch(v.search);setPeriodFrom(v.periodFrom);setPeriodTo(v.periodTo);setView(v.view);setFolderKey(v.folderKey);setSelected(Object.fromEntries(Object.entries(v.selected).map(([k,arr])=>[k,new Set(arr)])));setSheet(null)}}/>
+          <Limits/>
           <Overline>Секции</Overline>
           <div className="sc -my-1 overflow-x-auto py-1">
             <Segmented

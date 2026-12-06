@@ -1,3 +1,4 @@
+import { QuickEntry } from './ReviewTools'
 import { useState } from 'react'
 import { DatePicker } from './DatePicker'
 import { ChipPicker } from './ChipPicker'
@@ -287,7 +288,7 @@ export function TaskForm({
             className={fieldClass}
             placeholder="Что нужно сделать"
             required
-          />
+          /><QuickEntry text={values.name} apply={v=>{set("name",v.name);if(v.date)set("end_date",v.date);if(v.hours)set("planned_hours",v.hours)}}/>
         </div>
       )}
 

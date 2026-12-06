@@ -1,3 +1,4 @@
+import { useCalendarEvents } from '../lib/queries/calendar'
 import { useMemo, useState } from 'react'
 import { useTip } from '../lib/tips'
 import { Link } from 'react-router-dom'
@@ -54,7 +55,10 @@ export function Focus() {
   const suggestion = suggestTask(dayTasks, method, today, activeTimer?.task_id)
 
   const mode = run?.mode ?? prefs.mode
-  const plan = run?.plan ?? buildPlan(prefs.mode, prefs.settings)
+  const {data:meetings=[]}=useCalendarEvents(today)
+  const [fit,setFit]=useState(false),now=Date.now(),next=meetings.filter(e=>e.status!=='dismissed'&&Date.parse(e.starts_at)>now).sort((a,b)=>a.starts_at.localeCompare(b.starts_at))[0],busyNow=meetings.some(e=>e.status!=='dismissed'&&Date.parse(e.starts_at)<=now&&Date.parse(e.ends_at)>now),available=next&&!busyNow?Math.floor((Date.parse(next.starts_at)-now)/60000):0
+  const normal=buildPlan(prefs.mode,prefs.settings),canFit=available>0&&available*60<normal[0].seconds
+  const plan=run?.plan??normal.map((p,i)=>i===0&&fit&&canFit?{...p,seconds:available*60}:p)
   const index = run?.phase_index ?? 0
   const phase = phaseAt(plan, index)
   const isWork = phase.kind === 'work'
@@ -82,7 +86,7 @@ export function Focus() {
     tap()
     if (!run) {
       if (!task) return setPicking(true)
-      action.mutate({ kind: 'start', taskId: task.id, mode: prefs.mode, plan: buildPlan(prefs.mode, prefs.settings) }, { onError })
+      action.mutate({ kind: 'start', taskId: task.id, mode: prefs.mode, plan }, { onError })
     } else if (run.state === 'running') action.mutate({ kind: 'pause' }, { onError })
     else action.mutate({ kind: 'resume' }, { onError })
   }
@@ -100,6 +104,7 @@ export function Focus() {
 
   return (
     <div className="page mx-auto flex max-w-lg flex-col">
+      {!run&&canFit&&<label className="review-stack" data-feature="22"><input type="checkbox" checked={fit} onChange={e=>setFit(e.target.checked)}/> Фокус до встречи · {available} мин</label>}
       <div className="safe-top">
         <div className="flex items-center justify-between gap-3 px-5 pt-3.5 pb-2">
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">

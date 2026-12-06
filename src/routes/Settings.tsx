@@ -1,3 +1,5 @@
+import { Density, Usage } from '../components/ReviewTools'
+import { workdaysBetween } from '../lib/norm'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { DensityCard, NotificationsCard, TelegramCard, ThemeCard, TimeBlockCard } from '../components/AppPreferences'
@@ -107,6 +109,7 @@ function BudgetForm() {
     >
       <div className="flex flex-col gap-1">
         <span className="text-xs leading-[1.5] text-text-secondary">
+          <span data-feature="42" className="block font-medium">{(()=>{const d=new Date(),y=d.getFullYear(),m=d.getMonth(),str=(n:number)=>[y,String(m+1).padStart(2,'0'),String(n).padStart(2,'0')].join('-'),days=workdaysBetween(str(1),str(new Date(y,m+1,0).getDate()),workDays);return d.toLocaleDateString('ru',{month:'long'})+' · '+days+' раб. дн. × '+(Number(perDay)||0)+' ч = '+(days*Number(perDay))+' ч. Норма месяца '+(Number(perMonth)||days*Number(perDay))+' ч.'})()}</span>
           День — для кольца на «Сегодня». Месяц — норма периода в сводке и отчёте; без него норма — день × рабочие дни.
         </span>
       </div>
@@ -379,7 +382,7 @@ function ExportSection() {
       <div className="flex flex-col gap-1.5">
         <span className="text-sm text-text-secondary">Листы в PDF</span>
         <div className="flex flex-wrap gap-1.5">
-          <span className="inline-flex h-8 items-center rounded-full bg-surface-sunken px-3 text-sm text-text-secondary">Сводка</span>
+          <div data-feature="30" className="review-pages">{['Сводка',...([['clients','Клиенты и спринты'],['work','Ход работы'],['billing','К оплате'],['journal','Журнал']] as const).filter(([k])=>(k!=='billing'||clientWork)&&(options.sections??ALL_SECTIONS)[k]).map(([,s])=>s)].map((s,i)=><span key={s}>{i+1}<small>{s}</small></span>)}</div><span className="inline-flex h-8 items-center rounded-full bg-surface-sunken px-3 text-sm text-text-secondary">Сводка</span>
           {(
             [
               ['clients', 'Клиенты и спринты'],
@@ -1052,7 +1055,7 @@ export function AppearanceSettings() {
   return (
     <SettingsPage title="Оформление">
       <ThemeCard />
-      <DensityCard />
+      <DensityCard /><Density/>
       <TimeBlockCard />
     </SettingsPage>
   )
@@ -1146,7 +1149,7 @@ function MethodPicker() {
 export function TariffSettings() {
   return (
     <SettingsPage title="Тариф">
-      <PlanScreen />
+      <PlanScreen /><Usage/>
     </SettingsPage>
   )
 }

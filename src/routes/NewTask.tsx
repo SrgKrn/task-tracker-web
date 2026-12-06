@@ -1,3 +1,4 @@
+import {markFresh} from '../lib/fresh'
 import { useNavigate } from 'react-router-dom'
 import { TaskForm, type TaskFormValues } from '../components/TaskForm'
 import { describeError, useToast } from '../lib/Toast'
@@ -35,7 +36,7 @@ export function NewTask() {
         submitLabel="Создать"
         onSubmit={(values) =>
           createTask.mutate(values, {
-            onSuccess: (row) => navigate(`/tasks/${row.id}`),
+            onSuccess: (row) => {markFresh(row.id);navigate(`/tasks/${row.id}`)},
             onError: (error) => showError(describeError(error)),
           })
         }

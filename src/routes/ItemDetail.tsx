@@ -1,3 +1,4 @@
+import { Brief } from '../components/ReviewTools'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { AttachmentsBlock } from '../components/AttachmentsBlock'
@@ -88,7 +89,7 @@ export function ItemDetail() {
           {group.item_name}
           {item.archived ? ' · в архиве' : ''}
         </Overline>
-        <h1 className="text-xl font-semibold leading-[1.1] tracking-[-.02em] text-text">{item.name}</h1>
+        <h1 className="text-xl font-semibold leading-[1.1] tracking-[-.02em] text-text">{item.name}</h1><Brief id={item.id}/>
         {parent && parentGroup && (
           <span className="text-sm text-text-secondary">
             {parentGroup.item_name}:{' '}

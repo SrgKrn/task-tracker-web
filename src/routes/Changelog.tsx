@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import {useTasks} from '../lib/queries/tasks'
+
 import { useNavigate } from 'react-router-dom'
 import { ArrowLeft, ChevronDown } from '../components/Icon'
 import { Overline } from '../components/ui'
@@ -17,17 +19,19 @@ function releaseDate(iso: string): string {
 
 /** «Ещё → История изменений»: что поменялось в каждой версии и где это найти. */
 export function Changelog() {
+  const {data:tasks=[]}=useTasks()
+  const example=tasks.find(t=>!t.parent_id&&t.fact_hours>0)
   const navigate = useNavigate()
   const { data: settings, isFetched } = useUserSettings()
   const markSeen = useMarkReleaseSeen()
   // список длинный: открыта только последняя версия, остальные — по нажатию на заголовок
-  const [open, setOpen] = useState<Set<string>>(() => new Set([LATEST_RELEASE.version]))
+  const [open, setOpen] = useState<Set<string>>(() => new Set(JSON.parse(sessionStorage.getItem('review.releases')||JSON.stringify([LATEST_RELEASE.version]))))
   const toggle = (version: string) =>
     setOpen((prev) => {
       const next = new Set(prev)
       if (next.has(version)) next.delete(version)
       else next.add(version)
-      return next
+      sessionStorage.setItem('review.releases',JSON.stringify([...next]));return next
     })
 
   // открыли страницу — уведомление о новой версии больше не нужно
@@ -99,6 +103,7 @@ export function Changelog() {
                   </span>
                 </div>
                 <p className="text-sm leading-[1.55] text-text-secondary">{c.text}</p>
+                {/факт/i.test(c.title+' '+c.where)&&example&&<button data-feature="46" className="review-link" onClick={()=>navigate('/tasks/'+example.id)}>Открыть задачу с учётом →</button>}
                 {c.where && <p className="text-sm leading-[1.45] text-text-secondary">Где: {c.where}</p>}
               </article>
             ))}

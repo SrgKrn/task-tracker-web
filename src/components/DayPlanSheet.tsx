@@ -74,6 +74,7 @@ export function DayPlanSheet({ open, onClose, sections, planned, today, metaOf, 
 
   return (
     <Sheet open={open} onClose={onClose} title="Что делаем сегодня?">
+      <span hidden className={sessionStorage.getItem("review.plan.opened")?"repeat-plan":""}/>
       <div className="flex items-center gap-2">
         <input
           type="search"

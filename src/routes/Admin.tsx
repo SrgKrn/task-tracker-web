@@ -121,21 +121,23 @@ function FeedbackTab({ focusId }: { focusId: string | null }) {
   const { data: users = [] } = useAdminUsers(true)
   // пришли из карточки человека — обращение может быть закрытым, показываем все
   const [filter, setFilter] = useState<FeedbackFilter>(focusId ? 'all' : 'open')
+  const [nextAction,setNextAction]=useState('all')
   const byId = useMemo(() => new Map(users.map((u) => [u.id, u])), [users])
 
   // сначала новые, внутри — по тарифу (Про первыми: поддержка по тарифу), затем свежие
   const list = useMemo(() => {
     const statusRank: Record<FeedbackStatus, number> = { new: 0, in_progress: 1, done: 2, declined: 3 }
     const rank = (f: Feedback) => PLAN_RANK[(f.plan ?? 'free') as PaidPlan] ?? 0
-    return data
+    return data.filter(f=>nextAction==='all'||(nextAction==='reply'?(!f.reply&&(f.status==='new'||f.status==='in_progress')):!!f.reply))
       .filter((f) => (filter === 'all' ? true : filter === 'open' ? f.status === 'new' || f.status === 'in_progress' : f.status === 'done' || f.status === 'declined'))
       .sort((a, b) => statusRank[a.status] - statusRank[b.status] || rank(b) - rank(a) || b.created_at.localeCompare(a.created_at))
-  }, [data, filter])
+  }, [data, filter,nextAction])
 
   const open = data.filter((f) => f.status === 'new' || f.status === 'in_progress').length
   if (isLoading) return null
   return (
     <>
+      <label data-feature="47">Следующий шаг <select value={nextAction} onChange={e=>setNextAction(e.target.value)}><option value="all">Любой</option><option value="reply">Ждут моего ответа</option><option value="sent">Ответ отправлен</option></select></label>
       <Segmented<FeedbackFilter>
         value={filter}
         onChange={setFilter}

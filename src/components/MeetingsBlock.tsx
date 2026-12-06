@@ -1,3 +1,4 @@
+import {uncovered} from '../lib/reviewLogic'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Check, ChevronDown, Close, Plus } from './Icon'
@@ -24,7 +25,7 @@ function coveredBy(ev: CalendarEvent, sessions: { s: number; e: number }[]): boo
   const e = new Date(ev.ends_at).getTime()
   let overlap = 0
   for (const x of sessions) overlap += Math.max(0, Math.min(e, x.e) - Math.max(s, x.s))
-  return overlap >= (e - s) / 2
+  return overlap>0 && uncovered(s,e,sessions).length===0
 }
 
 /**
@@ -208,10 +209,12 @@ export function MeetingsBlock({
           const ongoing = start <= now && now < end
           const covered = coveredBy(ev, sessions)
           const suggestion = ev.suggested_task_id && taskById.has(ev.suggested_task_id) ? ev.suggested_task_id : null
-          const minutes = Math.round((end - start) / 60_000)
+          const free=uncovered(start,end,sessions),freeMs=free.reduce((s,i)=>s+i.e-i.s,0),partial=freeMs>0&&freeMs<end-start
+          const minutes = Math.round(freeMs / 60_000)
           const muted = ev.status === 'logged' || (!past && !ongoing) || covered
           return (
             <div key={ev.id} className="flex flex-col gap-2 px-3.5 py-3">
+              {partial&&past&&ev.status==='new'&&<small data-feature="4">Только свободное время · {free.map(i=>clock(new Date(i.s).toISOString())+'–'+clock(new Date(i.e).toISOString())).join(', ')} · {Math.floor(freeMs/60000)} мин {Math.round(freeMs/1000)%60} с</small>}
               <div className="flex items-baseline gap-2.5">
                 <span className={`tabular shrink-0 text-sm ${ongoing ? 'text-accent-text' : 'text-text-secondary'}`}>
                   {clock(ev.starts_at)}–{clock(ev.ends_at)}

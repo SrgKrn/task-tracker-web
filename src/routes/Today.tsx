@@ -1,3 +1,4 @@
+import { Overdue } from '../components/ReviewTools'
 import { ProfileButton } from '../components/Avatar'
 import { useTip } from '../lib/tips'
 import { WorkspaceTag } from '../components/Workspaces'
@@ -417,6 +418,7 @@ export function Today() {
   const overdueWidget = overdueTasks.length > 0 && (
     <div className="flex flex-col gap-2 px-5 pt-5">
       <SectionTitle count={overdueTasks.length} tone="danger">Просрочено</SectionTitle>
+      <Overdue tasks={overdueTasks}/>
       <ListGroup className="border-[var(--danger-line)]">
         {overdueTasks.map((task) => {
           const fact = rollupFact(task, childrenOf.get(task.id))
@@ -853,13 +855,13 @@ export function Today() {
       {planning && (
         <DayPlanSheet
           open
-          onClose={() => setPlanning(false)}
+          onClose={() => {sessionStorage.setItem("review.plan.opened","1");setPlanning(false)}}
           sections={sections}
           planned={plannedIds}
           today={today}
           metaOf={planMeta}
           onSave={({ add, remove }) => {
-            setPlanning(false)
+            sessionStorage.setItem("review.plan.opened","1");setPlanning(false)
             if (add.length) setPlanDate.mutate({ ids: add, date: today }, { onError })
             if (remove.length) setPlanDate.mutate({ ids: remove, date: null }, { onError })
           }}

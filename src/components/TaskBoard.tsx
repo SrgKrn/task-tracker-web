@@ -1,3 +1,4 @@
+import {useStored} from '../lib/workflowState'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ClientDot } from './ui'
@@ -39,6 +40,7 @@ export function TaskBoard({
   onStartTimer: (task: Task) => void
   onStopTimer: () => void
 }) {
+  const [limits]=useStored<Record<string,number>>("limits",{})
   const [dragId, setDragId] = useState<string | null>(null)
   const [over, setOver] = useState<string | null>(null)
   const ordered = [...statuses].sort((a, b) => a.sort_order - b.sort_order)
@@ -91,7 +93,7 @@ export function TaskBoard({
                 />
               )}
               <span className="min-w-0 truncate text-sm font-semibold text-text">{col.title}</span>
-              <span className="tabular text-xs text-text-secondary">{col.items.length}</span>
+              <span className="tabular text-xs text-text-secondary">{col.items.length}{limits[col.id]?' / '+limits[col.id]+(col.items.length>limits[col.id]?' · сверх лимита':''):''}</span>
               <span className="tabular ml-auto text-xs text-text-tertiary">
                 {formatHoursRu(fact)} / {formatHoursRu(plan)}
               </span>

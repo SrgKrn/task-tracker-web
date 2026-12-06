@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useMatch, useNavigate } from 'react-router-dom'
 import { PlayGlyph, Ring, StopGlyph, type RingState } from './Ring'
 import { SubtaskList } from './SubtaskList'
@@ -411,22 +411,7 @@ export function TaskListItem({
   const rootRef = useRef<HTMLDivElement>(null)
   // только что созданная задача: раздвигает место, проявляется и подсвечивается (0.60)
   const [isNew] = useState(() => isFresh(task.id))
-  useLayoutEffect(() => {
-    const box = rootRef.current
-    if (!isNew || !box || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    box.style.overflow = 'hidden'
-    const anim = box.animate([{ height: '0px' }, { height: `${box.offsetHeight}px` }], {
-      duration: 300,
-      easing: 'cubic-bezier(0.32, 0.72, 0, 1)',
-      delay: 120,
-      fill: 'backwards',
-    })
-    anim.finished.then(
-      () => (box.style.overflow = ''),
-      () => {},
-    )
-    return () => anim.cancel()
-  }, [isNew])
+
   function flyOut(dir: 1 | -1, then: () => void) {
     setAnimating(true)
     setFlying(true)

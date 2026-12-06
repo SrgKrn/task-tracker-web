@@ -1,3 +1,4 @@
+import { SprintTools } from '../components/ReviewTools'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { AttachmentsBlock } from '../components/AttachmentsBlock'
@@ -54,6 +55,7 @@ import { childrenByParent, deleteDescription, rollupFact, runningWithin } from '
 export function TaskDetail() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
+  useEffect(()=>{if(id)sessionStorage.setItem("review.return",id)},[id])
   const { showError, showSuccess } = useToast()
   const onError = (error: unknown) => showError(describeError(error))
 
@@ -501,6 +503,7 @@ export function TaskDetail() {
         {subtasks.length > 0 && <span className="-mt-1 text-sm text-text-secondary">в самом спринте {formatHoursMinutes(task.fact_hours)}</span>}
       </div>
 
+      <SprintTools key={task.id} task={task} total={fact}/>
       {method !== 'none' && (
         <div className="px-5 pb-4">
           <PriorityField task={task} method={method} tasks={allTasks} />

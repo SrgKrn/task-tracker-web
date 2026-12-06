@@ -7,6 +7,7 @@ import type { ReportData, SprintRow } from './report'
 import type { Task } from './types'
 
 export interface ClientSnapshot {
+  results?:{text:string;date:string;source:string;taskId:string}[]
   /** 1 — до 0.42 (только спринты и сумма); 2 — с цветом, днями, планом и журналом */
   v: 1 | 2
   client: string

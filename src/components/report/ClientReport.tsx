@@ -1,3 +1,6 @@
+import {MonthlyResults,sources,type ResultLine} from '../MonthlyResults'
+import {useWorkflowState} from '../../lib/workflowState'
+import {useAttachments} from '../../lib/queries/attachments'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Download, Pencil } from '../Icon'
@@ -118,6 +121,10 @@ export function ClientReport({
       }))
   }, [model])
 
+  const resultKey='results.'+itemId+'.'+raw.from+'.'+raw.to
+  const state=useWorkflowState()
+  const {data:reportFiles=[]}=useAttachments({itemId:item?.id,taskIds:tasks.filter(t=>item&&t.item_ids.includes(item.id)).map(t=>t.id)})
+  const results=state.read<ResultLine[]>(resultKey,[])
   const snap: ClientSnapshot | null = useMemo(() => {
     if (!item) return null
     const report = reportFromRaw(raw, {
@@ -130,7 +137,7 @@ export function ClientReport({
     const logo = canReq ? (settings?.report_logo ?? null) : null
     const cur = raw.entries.filter((e) => e.effective_date >= raw.from && e.effective_date <= raw.to)
     const hours = options.subs ? new Map(taskHours(cur, tasks, statuses).map((x) => [x.id, x.children])) : null
-    return buildClientSnapshot({
+    return {...buildClientSnapshot({
       report: { ...report, logo },
       tasks,
       itemId: item.id,
@@ -142,11 +149,11 @@ export function ClientReport({
       number,
       requisites: canReq ? { owner: settings?.report_requisites, client: item.requisites } : undefined,
       subsOf: hours ? (id) => (hours.get(id) ?? []).map((c) => ({ name: c.name, hours: c.hours })) : undefined,
-    })
-  }, [item, raw, tasks, groups, items, statuses, options, settings, profile.name, number, canReq])
+    }),results}
+  }, [results,item, raw, tasks, groups, items, statuses, options, settings, profile.name, number, canReq])
 
   async function run(kind: 'pdf' | 'excel' | 'link') {
-    if (!snap || !item) return
+    if (!snap || !item || !state.ready) return
     setBusy(kind)
     try {
       const file = `Отчёт_${snap.client}_${snap.from}_${snap.to}`.replace(/[\\/:*?"<>|]+/g, '_')
@@ -235,11 +242,11 @@ export function ClientReport({
           <div className="flex flex-col gap-2">
             {canExport ? (
               <div className="grid grid-cols-2 gap-2">
-                <Button variant="primary" loading={busy === 'pdf'} disabled={!!busy} onClick={() => run('pdf')}>
+                <Button variant="primary" loading={busy === 'pdf'} disabled={!!busy || !state.ready} onClick={() => run('pdf')}>
                   <Download size={15} />
                   PDF
                 </Button>
-                <Button loading={busy === 'excel'} disabled={!!busy} onClick={() => run('excel')}>
+                <Button loading={busy === 'excel'} disabled={!!busy || !state.ready} onClick={() => run('excel')}>
                   <Download size={15} />
                   Excel
                 </Button>
@@ -248,7 +255,7 @@ export function ClientReport({
               <UpgradeNote need="plus" what="Выгрузка в PDF и Excel" />
             )}
             {canShare && (
-              <Button loading={busy === 'link'} disabled={!!busy} onClick={() => run('link')}>
+              <Button loading={busy === 'link'} disabled={!!busy || !state.ready} onClick={() => run('link')}>
                 Ссылка для клиента
               </Button>
             )}
@@ -274,6 +281,8 @@ export function ClientReport({
       </aside>
 
       {/* сам документ */}
+      {item&&<MonthlyResults key={resultKey} list={sources(item.id,raw.from,raw.to,tasks,raw.entries,reportFiles,state.read)} lines={results} change={r=>{void state.save(resultKey,r)}}/>}
+      {snap&&snap.sprints.length>0&&<button className="review-link" data-feature="28" onClick={()=>document.getElementById('client-doc')?.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth'})}>К готовому документу →</button>}
       {!item ? (
         <EmptyState title="Выберите клиента">
           Отчёт соберётся по его задачам за выбранный период: часы, ставка и сумма к оплате.
@@ -385,7 +394,7 @@ function ClientDocument({
   const stageOf = (label: string) => statuses.find((x) => x.label === label)
 
   return (
-    <article className="flex min-w-0 flex-col gap-6 rounded-md border border-border bg-surface p-4 shadow-sm lg:p-8">
+    <article id="client-doc" className="flex min-w-0 flex-col gap-6 rounded-md border border-border bg-surface p-4 shadow-sm lg:p-8">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-1">
           <h2 className="text-xl font-semibold tracking-[-0.01em] text-text">
@@ -504,6 +513,7 @@ function ClientDocument({
         )}
       </div>
 
+      {!!s.results?.length&&<section><h2 className="font-semibold">Результаты периода</h2>{s.results.map(r=><p key={r.source}>{r.text} · <small>{r.date}</small></p>)}</section>}
       {(s.journal ?? []).length > 0 && (
         <div className="flex flex-col gap-3">
           <h3 className="text-md font-semibold text-text">Что сделано</h3>

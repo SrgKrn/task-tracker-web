@@ -1,3 +1,4 @@
+import {QuickEntry} from './ReviewTools'
 import { focusOnOpen } from '../lib/device'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -213,6 +214,7 @@ export function NewTaskSheet({
           className={`${fieldClass} h-12`}
         />
 
+        <QuickEntry text={title} apply={v=>{setTitle(v.name);if(v.date)setEndDate(v.date);if(v.hours)setPlan(v.hours)}}/>
         {/* компактные строки вместо рядов чипов: на десятках проектов чипы растягивали лист
             на весь экран. Длинный список прокручивается в окне выбора, там же поиск
             и создание нового значения */}

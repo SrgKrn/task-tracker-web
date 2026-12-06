@@ -1385,6 +1385,7 @@ function clientPages(p: Pdf, s: ClientSnapshot) {
   }
 
   // что сделано
+  for(const r of s.results??[]){const title='Результат · '+r.date+' · '+r.text;p.ensure(24);p.text(title,MX,p.y,{s:8,w:CW});p.y+=p.paraHeight(title,CW,{s:8},1.35)+8}
   const journal = s.journal ?? []
   if (journal.length) {
     p.ensure(60)
