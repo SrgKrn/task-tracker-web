@@ -13,7 +13,7 @@ function ValueEditor({field,initial,task,close}:{field:TaskField;initial:string;
   const [error,setError]=useState('')
   const save=useSaveFeature(task.workspace_id)
   function submit(raw:string) {
-    let v=raw.trim()
+    let v=field.kind==='text' ? raw : raw.trim()
     if (field.kind==='number' && v) {
       const n=parseQuantity(v)
       if (n==null) return setError('Введите число')
@@ -46,9 +46,9 @@ export function TaskFeatureRows({task,data,enabled,onApply,pending}:{task:Task;d
   const raw=(id:string)=>data.values.find(v=>v.task_id===task.id && v.field_id===id)?.value??''
   return <>
     {data.fields.filter(f=>!f.archived).map(f=><button key={f.id} type="button" onClick={()=>setEditing(f)}
-      className="flex min-h-12 w-full items-center gap-3 px-3 py-2 text-left text-base hover:bg-surface-sunken">
-      <span className="min-w-0 max-w-[55%] break-words text-text-secondary">{f.name}</span>
-      <span className={'min-w-0 flex-1 truncate text-right '+(raw(f.id)?'text-text':'text-text-tertiary')}>{raw(f.id)?displayField(f,raw(f.id)):'Не задано'}</span>
+      className="flex min-h-12 w-full items-baseline gap-3 px-3 py-3 text-left text-base hover:bg-surface-sunken">
+      <span className="min-w-0 max-w-[55%] shrink-0 wrap-anywhere text-text-secondary">{f.name}</span>
+      <span className={'ml-auto min-w-0 whitespace-break-spaces wrap-anywhere '+(raw(f.id)?'text-text':'text-text-tertiary')}>{raw(f.id)?displayField(f,raw(f.id)):'Не задано'}</span>
       <ChevronDown size={14} className="shrink-0 text-text-tertiary"/>
     </button>)}
     {enabled && <div className="flex min-h-12 items-center justify-between gap-3 px-3">
