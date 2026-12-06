@@ -104,7 +104,7 @@ export function Changelog() {
                   </span>
                 </div>
                 <p className="text-sm leading-[1.55] text-text-secondary">{c.text}</p>
-                {/факт/i.test(c.title+' '+c.where)&&example&&<button data-feature="46" className="review-link" onClick={()=>navigate('/tasks/'+example.id)}>Открыть задачу с учётом →</button>}
+                {/факт/i.test(c.title+' '+c.where)&&example&&<button data-feature="46" className="review-link" onClick={()=>navigate('/tasks/'+example.id)}>Открыть «{example.name}» →</button>}
                 {c.where && <p className="text-sm leading-[1.45] text-text-secondary">Где: {c.where}</p>}
               </article>
             ))}

@@ -57,8 +57,8 @@ export function Focus() {
   const mode = run?.mode ?? prefs.mode
   const {data:meetings=[]}=useCalendarEvents(today)
   const [fit,setFit]=useState(false),now=Date.now(),next=meetings.filter(e=>e.status!=='dismissed'&&Date.parse(e.starts_at)>now).sort((a,b)=>a.starts_at.localeCompare(b.starts_at))[0],busyNow=meetings.some(e=>e.status!=='dismissed'&&Date.parse(e.starts_at)<=now&&Date.parse(e.ends_at)>now),available=next&&!busyNow?Math.floor((Date.parse(next.starts_at)-now)/60000):0
-  const normal=buildPlan(prefs.mode,prefs.settings),canFit=available>0&&available*60<normal[0].seconds
-  const plan=run?.plan??normal.map((p,i)=>i===0&&fit&&canFit?{...p,seconds:available*60}:p)
+  const normal=buildPlan(prefs.mode,prefs.settings),fitMinutes=Math.min(normal[0].seconds/60, Math.max(0,available-5)),canFit=fitMinutes>0&&fitMinutes*60<normal[0].seconds
+  const plan=run?.plan??normal.map((p,i)=>i===0&&fit&&canFit?{...p,seconds:fitMinutes*60}:p)
   const index = run?.phase_index ?? 0
   const phase = phaseAt(plan, index)
   const isWork = phase.kind === 'work'
@@ -82,11 +82,12 @@ export function Focus() {
     return `${k} ${a > 10 && a < 20 ? unit[2] : l === 1 ? unit[0] : l > 1 && l < 5 ? unit[1] : unit[2]}`
   }
 
-  function main() {
+  function main(short=false) {
     tap()
     if (!run) {
+      if (short) setFit(true)
       if (!task) return setPicking(true)
-      action.mutate({ kind: 'start', taskId: task.id, mode: prefs.mode, plan }, { onError })
+      action.mutate({ kind: 'start', taskId: task.id, mode: prefs.mode, plan:short?normal.map((p,i)=>i===0?{...p,seconds:fitMinutes*60}:p):plan }, { onError })
     } else if (run.state === 'running') action.mutate({ kind: 'pause' }, { onError })
     else action.mutate({ kind: 'resume' }, { onError })
   }
@@ -104,7 +105,7 @@ export function Focus() {
 
   return (
     <div className="page mx-auto flex max-w-lg flex-col">
-      {!run&&canFit&&<label className="review-stack" data-feature="22"><input type="checkbox" checked={fit} onChange={e=>setFit(e.target.checked)}/> Фокус до встречи · {available} мин</label>}
+
       <div className="safe-top">
         <div className="flex items-center justify-between gap-3 px-5 pt-3.5 pb-2">
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -171,6 +172,10 @@ export function Focus() {
           )}
         </div>
 
+        {!run&&canFit&&<section className="review-panel fit-window" data-feature="22">
+           <b>До встречи · {available} мин</b><p>{fitMinutes} мин фокуса</p><p>5 мин на переход</p>
+           <button type="button" disabled={action.isPending} onClick={()=>main(true)}>Начать на {fitMinutes} минут</button>
+        </section>}
         <div className="flex items-center justify-center gap-6">
           <button
             type="button"
@@ -184,7 +189,7 @@ export function Focus() {
           <button
             type="button"
             disabled={action.isPending}
-            onClick={main}
+            onClick={()=>main()}
             data-tip="focus"
             className="flex h-16 w-16 items-center justify-center rounded-full bg-accent text-on-accent shadow-popover disabled:opacity-60"
             aria-label={mainLabel}

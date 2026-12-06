@@ -691,7 +691,7 @@ export function TaskListItem({
   }
 
   return (
-    <div ref={rootRef} className={`flex flex-col ${isNew ? 'row-new' : ''}`}>
+    <div ref={rootRef} data-row-id={task.id} className={`flex flex-col ${isNew ? 'row-new' : ''}`}>
       <div className="relative overflow-hidden" ref={rowRef}>
         {onToggleDone && (
           <div

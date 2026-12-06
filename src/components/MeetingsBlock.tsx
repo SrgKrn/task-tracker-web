@@ -214,7 +214,7 @@ export function MeetingsBlock({
           const muted = ev.status === 'logged' || (!past && !ongoing) || covered
           return (
             <div key={ev.id} className="flex flex-col gap-2 px-3.5 py-3">
-              {partial&&past&&ev.status==='new'&&<small data-feature="4">Только свободное время · {free.map(i=>clock(new Date(i.s).toISOString())+'–'+clock(new Date(i.e).toISOString())).join(', ')} · {Math.floor(freeMs/60000)} мин {Math.round(freeMs/1000)%60} с</small>}
+              {partial&&past&&ev.status==='new'&&<small data-feature="4">В учёте · {uncovered(start,end,free).map(i=>clock(new Date(i.s).toISOString())+'–'+clock(new Date(i.e).toISOString())).join(', ')}<br/>Свободно · {free.map(i=>clock(new Date(i.s).toISOString())+'–'+clock(new Date(i.e).toISOString())).join(', ')} · {Math.floor(freeMs/60000)} мин {Math.round(freeMs/1000)%60} с</small>}
               <div className="flex items-baseline gap-2.5">
                 <span className={`tabular shrink-0 text-sm ${ongoing ? 'text-accent-text' : 'text-text-secondary'}`}>
                   {clock(ev.starts_at)}–{clock(ev.ends_at)}
@@ -269,7 +269,7 @@ export function MeetingsBlock({
                       onClick={() => log(ev, suggestion)}
                       className="min-h-10 max-w-full truncate rounded-sm bg-accent px-3 py-2 text-sm font-medium text-on-accent disabled:opacity-50"
                     >
-                      Засчитать {formatHoursMinutes(minutes / 60)} в «{titleOf(suggestion)}»
+                      {partial?'Засчитать только свободную часть':'Засчитать'} · {formatHoursMinutes(minutes / 60)} в «{titleOf(suggestion)}»
                     </button>
                   )}
                   <PickerField
@@ -280,7 +280,7 @@ export function MeetingsBlock({
                     value={null}
                     onChange={(taskId) => taskId && log(ev, taskId)}
                     placeholder="Задача"
-                    emptyLabel={suggestion ? 'Другая задача' : `Засчитать ${formatHoursMinutes(minutes / 60)} в задачу`}
+                    emptyLabel={suggestion ? 'Другая задача' : partial ? 'Засчитать только свободную часть' : `Засчитать ${formatHoursMinutes(minutes / 60)} в задачу`}
                     hint="Выбор запомнится: следующая такая встреча предложит ту же задачу"
                   />
                 </div>

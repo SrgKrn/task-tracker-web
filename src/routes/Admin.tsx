@@ -122,13 +122,16 @@ function FeedbackTab({ focusId }: { focusId: string | null }) {
   // пришли из карточки человека — обращение может быть закрытым, показываем все
   const [filter, setFilter] = useState<FeedbackFilter>(focusId ? 'all' : 'open')
   const [nextAction,setNextAction]=useState('all')
+  const inScope = (f:Feedback) => filter==='all'||(filter==='open'?(f.status==='new'||f.status==='in_progress'):(f.status==='done'||f.status==='declined'))
+  const waiting = (f:Feedback) => !f.reply?.trim() && (f.status==='new'||f.status==='in_progress')
+  const scoped=data.filter(inScope)
   const byId = useMemo(() => new Map(users.map((u) => [u.id, u])), [users])
 
   // сначала новые, внутри — по тарифу (Про первыми: поддержка по тарифу), затем свежие
   const list = useMemo(() => {
     const statusRank: Record<FeedbackStatus, number> = { new: 0, in_progress: 1, done: 2, declined: 3 }
     const rank = (f: Feedback) => PLAN_RANK[(f.plan ?? 'free') as PaidPlan] ?? 0
-    return data.filter(f=>nextAction==='all'||(nextAction==='reply'?(!f.reply&&(f.status==='new'||f.status==='in_progress')):!!f.reply))
+    return data.filter(f=>nextAction==='all'||(nextAction==='reply'?waiting(f):!!f.reply?.trim()))
       .filter((f) => (filter === 'all' ? true : filter === 'open' ? f.status === 'new' || f.status === 'in_progress' : f.status === 'done' || f.status === 'declined'))
       .sort((a, b) => statusRank[a.status] - statusRank[b.status] || rank(b) - rank(a) || b.created_at.localeCompare(a.created_at))
   }, [data, filter,nextAction])
@@ -137,7 +140,11 @@ function FeedbackTab({ focusId }: { focusId: string | null }) {
   if (isLoading) return null
   return (
     <>
-      <label data-feature="47">Следующий шаг <select value={nextAction} onChange={e=>setNextAction(e.target.value)}><option value="all">Любой</option><option value="reply">Ждут моего ответа</option><option value="sent">Ответ отправлен</option></select></label>
+      <div data-feature="47"><Segmented value={nextAction} onChange={setNextAction} options={[
+        {value:'all',label:'Любой'},
+        {value:'reply',label:'Ждут моего ответа · '+scoped.filter(waiting).length},
+        {value:'sent',label:'Ответ отправлен · '+scoped.filter(f=>f.reply?.trim()).length},
+      ]}/></div>
       <Segmented<FeedbackFilter>
         value={filter}
         onChange={setFilter}

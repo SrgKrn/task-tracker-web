@@ -282,11 +282,10 @@ export function ClientReport({
             )}
           </div>
         )}
+      {snap && (snap.sprints.length > 0 || !!snap.taskResults?.length) && <button className="review-link" data-feature="28" onClick={()=>document.getElementById('client-doc')?.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth'})}>К готовому документу →</button>}
       </aside>
 
       {/* сам документ */}
-      {item&&<MonthlyResults key={resultKey} list={sources(item.id,raw.from,raw.to,tasks,raw.entries,reportFiles,state.read)} lines={results} change={r=>{void state.save(resultKey,r)}}/>}
-      {snap && (snap.sprints.length > 0 || !!snap.taskResults?.length) && <button className="review-link" data-feature="28" onClick={()=>document.getElementById('client-doc')?.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth'})}>К готовому документу →</button>}
       {!item ? (
         <EmptyState title="Выберите клиента">
           Отчёт соберётся по его задачам за выбранный период: часы, ставка и сумма к оплате.
@@ -297,6 +296,7 @@ export function ClientReport({
         </EmptyState>
       ) : (
         <ClientDocument
+          editor={<MonthlyResults key={resultKey} list={sources(item.id,raw.from,raw.to,tasks,raw.entries,reportFiles,state.read)} lines={results} change={r=>{void state.save(resultKey,r)}}/>}
           snap={snap}
           itemId={item.id}
           canReq={canReq}
@@ -362,12 +362,14 @@ function RequisitesSheet({
 
 /** Документ на экране — как лист: шапка, стороны, таблица, итог, «что сделано». */
 function ClientDocument({
+  editor,
   snap: s,
   itemId,
   canReq,
   onEdit,
   statuses,
 }: {
+  editor: import('react').ReactNode
   snap: ClientSnapshot
   itemId: string
   canReq: boolean
@@ -518,6 +520,7 @@ function ClientDocument({
         )}
       </div>
 
+      {editor}
       {!!s.results?.length&&<section><h2 className="font-semibold">Результаты периода</h2>{s.results.map(r=><p key={r.source}>{r.text} · <small>{r.date}</small></p>)}</section>}
       {(s.journal ?? []).length > 0 && (
         <div className="flex flex-col gap-3">

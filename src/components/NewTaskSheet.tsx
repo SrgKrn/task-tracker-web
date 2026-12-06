@@ -1,7 +1,7 @@
 import {QuickEntry} from './ReviewTools'
 import { focusOnOpen } from '../lib/device'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { DatePicker } from './DatePicker'
 import { DurationSheet } from './DurationSheet'
 import { GroupFields } from './GroupFields'
@@ -88,6 +88,7 @@ export function NewTaskSheet({
   extra?: ReactNode
 }) {
   const navigate = useNavigate()
+  const location=useLocation()
   const model = useGroupModel()
   const createTask = useCreateTask()
   const startTimer = useStartTimer()
@@ -95,7 +96,7 @@ export function NewTaskSheet({
   const { data: statuses = [] } = useStatuses()
   const { data: activeTimer } = useActiveTimer()
   const { data: runningTask } = useTask(activeTimer?.task_id)
-  const { showError } = useToast()
+  const { showError, showSuccess } = useToast()
 
   const [title, setTitle] = useState('')
   const [plan, setPlan] = useState(1)
@@ -176,7 +177,14 @@ export function NewTaskSheet({
           onClose()
           if (onCreated) return onCreated(row, andStart)
           if (andStart) startTimer.mutate(row.id, { onError: (e) => showError(describeError(e)) })
-          navigate(`/tasks/${row.id}`)
+          if (!andStart && kind==='task' && location.pathname==='/tasks' && document.querySelector('[data-list-active="true"]')) {
+            window.dispatchEvent(new CustomEvent('semternity:created-in-list',{detail:row.id}))
+            showSuccess('Задача создана',{label:'Показать',onAction:()=>{
+              const el=document.querySelector('[data-row-id="'+CSS.escape(row.id)+'"]')
+              if(el)el.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})
+              else navigate('/tasks/'+row.id)
+            }})
+          } else navigate(`/tasks/${row.id}`)
         },
       },
     )

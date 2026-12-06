@@ -1,4 +1,4 @@
-import { Filters,Limits } from '../components/ReviewTools'
+import { Filters,Limits,StageLoad } from '../components/ReviewTools'
 import { ProfileButton } from '../components/Avatar'
 import { useTip } from '../lib/tips'
 import { WorkspaceTag } from '../components/Workspaces'
@@ -205,7 +205,15 @@ export function TaskList() {
   const sectionsBy =
     view.sections === 'stage' || view.sections === 'none' || model.groupById.has(view.sections) ? view.sections : 'stage'
 
-  const sections = useMemo(() => {
+  const [addedIds,setAddedIds]=useState<string[]>([])
+  useEffect(()=>{
+    const append=(event:Event)=>setAddedIds(ids=>[...ids,(event as CustomEvent<string>).detail])
+    window.addEventListener('semternity:created-in-list',append)
+    return ()=>window.removeEventListener('semternity:created-in-list',append)
+  },[])
+  const added=useMemo(()=>filtered.filter(t=>addedIds.includes(t.id)),[filtered,addedIds])
+  const existing=useMemo(()=>sorted.filter(t=>!addedIds.includes(t.id)),[sorted,addedIds])
+  const groupedSections = useMemo(() => {
     const make = (id: string, title: string, items: Task[], doneByDefault = false) => ({
       id,
       title,
@@ -213,13 +221,13 @@ export function TaskList() {
       items,
       doneByDefault,
     })
-    if (sectionsBy === 'none') return sorted.length > 0 ? [make('all', 'Все задачи', sorted)] : []
+    if (sectionsBy === 'none') return existing.length > 0 ? [make('all', 'Все задачи', existing)] : []
     if (sectionsBy === 'stage') {
       const list = [...statuses].sort((a, b) => a.sort_order - b.sort_order)
       const known = new Set(list.map((s) => s.id))
       return [
-        make('stage:none', 'Без этапа', sorted.filter((t) => !t.status_id || !known.has(t.status_id))),
-        ...list.map((s) => make(`stage:${s.id}`, s.label, sorted.filter((t) => t.status_id === s.id), s.is_final)),
+        make('stage:none', 'Без этапа', existing.filter((t) => !t.status_id || !known.has(t.status_id))),
+        ...list.map((s) => make(`stage:${s.id}`, s.label, existing.filter((t) => t.status_id === s.id), s.is_final)),
       ].filter((s) => s.items.length > 0)
     }
     return [
@@ -230,12 +238,13 @@ export function TaskList() {
         make(
           `g:${bucket.id || 'none'}`,
           bucket.name,
-          sorted.filter((t) => (model.valueOf(t, sectionsBy)?.id ?? NONE) === bucket.id),
+          existing.filter((t) => (model.valueOf(t, sectionsBy)?.id ?? NONE) === bucket.id),
         ),
       )
       .filter((s) => s.items.length > 0)
-  }, [sectionsBy, sorted, statuses, model])
+  }, [sectionsBy, existing, statuses, model])
 
+  const sections=useMemo(()=>added.length?[...groupedSections,{id:'added',title:'Добавлено',items:added,plan:added.reduce((sum,t)=>sum+t.planned_hours,0),doneByDefault:false}]:groupedSections,[added,groupedSections])
   // поиск открывает всё: найденное не должно прятаться в свёрнутой секции
   const isCollapsed = (section: { id: string; doneByDefault: boolean }) =>
     sectionsBy !== 'none' && !query && (view.collapsed[section.id] ?? section.doneByDefault)
@@ -607,6 +616,7 @@ export function TaskList() {
 
       <div
         ref={listRef}
+        data-list-active={taskView==='list'}
         hidden={taskView !== 'list'}
         className={`flex flex-col gap-3 px-5 pb-2 ${table ? 'task-table' : ''}`}
         data-density={table ? density : undefined}
@@ -661,6 +671,10 @@ export function TaskList() {
                       </span>
                     </button>
                   )}
+                  {section.id.startsWith('stage:')&&<StageLoad id={section.id.slice(6)} edit={()=>{setSheet('filter');requestAnimationFrame(()=>{
+                      const panel=document.querySelector<HTMLDetailsElement>('details[data-feature="8"]')
+                      if(panel){panel.open=true;panel.scrollIntoView({block:'nearest'})}
+                    })}}/>}
                   <Collapse open={!collapsed}>
                     <SortableGroup
                       enabled={section.items.length > 1 || crossDrop}

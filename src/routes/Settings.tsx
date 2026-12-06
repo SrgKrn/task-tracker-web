@@ -382,7 +382,7 @@ function ExportSection() {
       <div className="flex flex-col gap-1.5">
         <span className="text-sm text-text-secondary">Листы в PDF</span>
         <div className="flex flex-wrap gap-1.5">
-          <div data-feature="30" className="review-pages">{['Сводка',...([['clients','Клиенты и спринты'],['work','Ход работы'],['billing','К оплате'],['journal','Журнал']] as const).filter(([k])=>(k!=='billing'||clientWork)&&(options.sections??ALL_SECTIONS)[k]).map(([,s])=>s)].map((s,i)=><span key={s}>{i+1}<small>{s}</small></span>)}</div><span className="inline-flex h-8 items-center rounded-full bg-surface-sunken px-3 text-sm text-text-secondary">Сводка</span>
+          <div data-feature="30" className="review-pages">{['Сводка',...([['clients','Клиенты и спринты'],['work','Ход работы'],['billing','К оплате'],['journal','Журнал']] as const).filter(([k])=>(k!=='billing'||clientWork)&&(options.sections??ALL_SECTIONS)[k]).map(([,s])=>s)].map((s,i)=><figure key={s}><div className="paper-preview" aria-hidden="true"><b>{i+1}</b><i/><i/><i/></div><figcaption>{s}</figcaption></figure>)}</div><span className="inline-flex h-8 items-center rounded-full bg-surface-sunken px-3 text-sm text-text-secondary">Сводка</span>
           {(
             [
               ['clients', 'Клиенты и спринты'],

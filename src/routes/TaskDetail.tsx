@@ -1,4 +1,4 @@
-import { SprintTools } from '../components/ReviewTools'
+import { SprintComparison, AcceptanceCriteria, SprintTools } from '../components/ReviewTools'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { TaskFeatureRows, TaskKpiPanel } from '../components/TaskFeatureRows'
@@ -485,6 +485,7 @@ export function TaskDetail() {
           onChange={tab=>setParams(old=>{const p=new URLSearchParams(old);if(tab==='kpi')p.set('tab','kpi');else p.delete('tab');return p},{replace:true})}/>}
         {features.isError && <p className="text-sm text-danger-text" role="alert">{describeError(features.error)}</p>}
         {!kpiTab && <>
+        <SprintComparison key={task.id} task={task} total={fact}/>
         {/* факт и срок — одной плашкой во всю ширину (0.69). В половине ширины «10 ч 52 мин»
             обрезалось до «10 ч …»: главная цифра карточки не читалась. Полоска вместо кольца:
             план — заливка, перерасход — янтарный хвост за отметкой плана, красный — только у
@@ -512,6 +513,7 @@ export function TaskDetail() {
               <DatePicker small value={task.end_date} onChange={(v) => saveField({ end_date: v })} ariaLabel="Срок" />
             </div>
           </div>
+          <small data-feature="14">{task.planned_hours>=fact?'Осталось по плану':'Сверх плана'} · {formatHoursMinutes(Math.abs(task.planned_hours-fact))}</small>
           {task.planned_hours > 0 && <FactBar pct={done ? 100 : pct} state={ringState} />}
         </div>
         {subtasks.length > 0 && <span className="-mt-1 text-sm text-text-secondary">в самом спринте {formatHoursMinutes(task.fact_hours)}</span>}
@@ -521,7 +523,7 @@ export function TaskDetail() {
       {kpiTab ? (features.data
         ? <TaskKpiPanel key={task.id} task={task} data={features.data}/>
         : features.isLoading && <p className="px-5 py-3 text-sm text-text-secondary" role="status">Загружаем показатели…</p>) : <>
-      <SprintTools key={task.id} task={task} total={fact}/>
+      <SprintTools key={task.id} task={task}/>
       {method !== 'none' && (
         <div className="px-5 pb-4">
           <PriorityField task={task} method={method} tasks={allTasks} />
@@ -539,7 +541,7 @@ export function TaskDetail() {
       <div className="flex flex-col gap-6 px-5 pt-6 pb-4 lg:flex-1">
         <section className="flex flex-col gap-2.5">
           <h2 className="text-md font-semibold text-text">Описание</h2>
-          <TaskDescription task={task} />
+          <TaskDescription task={task} /><AcceptanceCriteria key={task.id} task={task}/>
         </section>
 
         {!isSubtask && (
