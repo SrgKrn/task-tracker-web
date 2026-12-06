@@ -8,6 +8,7 @@ import type { Task } from './types'
 
 export interface ClientSnapshot {
   results?:{text:string;date:string;source:string;taskId:string}[]
+  taskResults?: import('./taskFeatures').TaskResultRow[]
   /** 1 — до 0.42 (только спринты и сумма); 2 — с цветом, днями, планом и журналом */
   v: 1 | 2
   client: string
@@ -52,6 +53,7 @@ export interface ClientJournalDay {
 
 /** Снимок по клиенту из уже собранного отчёта: спринты, где у задачи есть это значение. */
 export function buildClientSnapshot(args: {
+  withTaskResults?: boolean
   report: ReportData
   tasks: Pick<Task, 'id' | 'item_ids'>[]
   itemId: string
@@ -107,6 +109,7 @@ export function buildClientSnapshot(args: {
     v: 2,
     client: args.client,
     owner: args.owner,
+    ...(args.withTaskResults && { taskResults: r.taskResults?.filter(row=>ofClient.has(row.headId)).map((row,i)=>({...row,taskId:String(i+1),headId:''})) }),
     logo: r.logo ?? null,
     from: r.from,
     to: r.to,

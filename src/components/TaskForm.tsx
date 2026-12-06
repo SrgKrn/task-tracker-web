@@ -35,6 +35,7 @@ export interface TaskFormValues {
 }
 
 interface TaskFormProps {
+  extraRows?: React.ReactNode
   initial: TaskFormValues
   statuses: Status[]
   submitLabel?: string
@@ -67,6 +68,7 @@ export function TaskForm({
   onFieldChange,
   hideStage = false,
   hideDue = false,
+  extraRows,
 }: TaskFormProps) {
   const [draft, setValues] = useState<TaskFormValues>(initial)
   const values = onFieldChange ? initial : draft
@@ -221,6 +223,7 @@ export function TaskForm({
         ) : (
           <GroupFields rows model={model} value={values.item_ids} onChange={(ids) => set('item_ids', ids)} />
         )}
+        {extraRows}
         {(showMore || values.is_daily) && (
         <div className="flex min-h-12 items-center gap-3 px-3">
           <span className="flex min-w-0 flex-1 flex-col">

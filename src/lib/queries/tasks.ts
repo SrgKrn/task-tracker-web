@@ -80,6 +80,7 @@ export type TaskFieldsInput = Partial<
   Pick<
     Task,
     | 'name'
+    | 'kpi_applies'
     | 'item_ids'
     | 'status_id'
     | 'planned_hours'

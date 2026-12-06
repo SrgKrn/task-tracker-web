@@ -1,4 +1,5 @@
 import { jsPDF } from 'jspdf'
+import { resultStatus, quantity, type TaskResultRow } from './taskFeatures'
 import {
   ONEST_REGULAR,
   ONEST_SEMIBOLD,
@@ -1135,10 +1136,47 @@ function toIsoToday(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
+function taskResultsPage(p: Pdf, rows: TaskResultRow[] = []) {
+  if (!rows.length) return
+  p.page('Результаты по проектам')
+  const width = PW - 2*MX
+  function lines(text: string, bold=false, indent=0, rightPadding=0) {
+    const font = {b:bold,s:bold?10:9}
+    p.font(font)
+    for (const line of p.doc.splitTextToSize(text,width-indent-rightPadding) as string[]) {
+      p.ensure(17)
+      p.text(line,MX+indent,p.y,font)
+      p.y += 14
+    }
+  }
+  let project: string | null = null
+  for (const row of rows) {
+    p.ensure(64)
+    if (row.project !== project) {
+      project=row.project
+      p.rule(p.y-7)
+      p.y+=7
+      lines(project,true)
+    }
+    lines(row.taskName,true,8)
+    for (const field of row.fields) lines(field.name+' · '+field.value,false,16)
+    for (const m of row.metrics) {
+      const withUnit=(n:number|null)=>n===null?'—':(quantity(n)+' '+m.unit).trim()
+      const status = resultStatus(m)
+      const style = {b:true, s:9, c:{success:C.greenInk, danger:C.terraInk, neutral:C.muted}[status.tone]}
+      p.ensure(17)
+      p.text(status.label, PW-MX, p.y, {...style, a:'right'})
+      lines(m.name+' · план '+withUnit(m.plan)+' · факт '+withUnit(m.actual),false,16,p.width(status.label,style)+12)
+    }
+    p.y+=9
+  }
+}
+
 /** листы «для себя» в выбранном составе */
 function ownPages(p: Pdf, r: ReportData) {
   const s = r.options.sections ?? ALL_SECTIONS
   summaryPage(p, r)
+  taskResultsPage(p,r.taskResults)
   if (s.clients) clientsPage(p, r)
   if (s.work) workPage(p, r)
   if (s.billing) billingPage(p, r)
@@ -1431,6 +1469,7 @@ export function renderClientPdf(snap: ClientSnapshot): jsPDF {
   const p = new Pdf(snapshotAsReport(snap))
   p.brand = false
   clientPages(p, snap)
+  taskResultsPage(p,snap.taskResults)
   p.footers()
   return p.doc
 }

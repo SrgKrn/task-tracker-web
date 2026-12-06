@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useState } from 'react'
+import { TaskResults } from './TaskResults'
 import { Link, useNavigate } from 'react-router-dom'
 import { ChevronDown, ChevronRight, Search } from '../Icon'
 import { Chip, EmptyState, Segmented, StageChip, fieldClass } from '../ui'
@@ -75,13 +76,14 @@ export interface SelfReportProps {
 export function SelfReport(props: SelfReportProps) {
   const { tab, report } = props
   if (report.total === 0 && report.prevTotal === 0 && report.sprints.length === 0) {
+    if (report.taskResults?.length && (tab==='overview' || tab==='tasks')) return <TaskResults rows={report.taskResults} links/>
     return (
       <EmptyState title="За этот период пусто">
         Нет ни записей учёта, ни задач со сроком в этих датах. Выберите другой период или сбросьте срез.
       </EmptyState>
     )
   }
-  if (tab === 'tasks') return <TasksTable {...props} />
+  if (tab === 'tasks') return <div className="flex flex-col gap-4"><TasksTable {...props} /><TaskResults rows={report.taskResults??[]} links/></div>
   if (tab === 'time') return <TimeView report={report} />
   if (tab === 'journal') return <JournalView report={report} />
   return <Overview {...props} />
@@ -170,6 +172,7 @@ function Overview({ report: r, model, tasks, entries, filter, setFilter, onDrill
         )}
       </div>
 
+      <TaskResults rows={r.taskResults??[]} links/>
       <Panel
         title={chart.grain === 'day' ? 'Часы по дням' : chart.grain === 'week' ? 'Часы по неделям' : 'Часы по месяцам'}
         aside={

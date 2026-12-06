@@ -591,17 +591,20 @@ export function Switch({
   onChange,
   label,
   ariaLabel,
+  disabled = false,
 }: {
   on: boolean
   onChange: (v: boolean) => void
   label?: string
   /** имя для экранного диктора, когда видимая подпись стоит отдельно */
   ariaLabel?: string
+  disabled?: boolean
 }) {
   return (
     <button
       type="button"
       role="switch"
+      disabled={disabled}
       onClick={() => onChange(!on)}
       className="flex min-h-11 shrink-0 items-center gap-2"
       aria-checked={on}

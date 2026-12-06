@@ -4,6 +4,8 @@ import { supabase } from '../supabaseClient'
 import { activeWorkspaceId } from '../workspace'
 import type { Comment, Group, GroupItem, PriorityMethod, Status, Task, TimeEntry } from '../types'
 import { normSettingsOf } from '../norm'
+import { fetchTaskFeatures } from './taskFeatures'
+import { projectResults, type TaskFeatures } from '../taskFeatures'
 
 /** местная полночь дня YYYY-MM-DD в ISO — граница для полей timestamptz */
 function localMidnightIso(iso: string, addDays = 0): string {
@@ -30,6 +32,8 @@ async function fetchAll<T>(
 
 /** Сырые данные отчёта за период — то, что лежит в базе; считает buildReport. */
 export interface ReportRaw {
+  features: TaskFeatures
+  kpiEnabled: boolean
   from: string
   to: string
   /** записи за [начало прошлого периода, конец текущего] */
@@ -52,7 +56,8 @@ export async function fetchReportRaw(from: string, to: string, withComments: boo
   const start = localMidnightIso(from)
   const end = localMidnightIso(to, 1)
 
-  const [entries, comments, closed, first, settings, focus, meetings] = await Promise.all([
+  const [features, entries, comments, closed, first, settings, focus, meetings] = await Promise.all([
+    fetchTaskFeatures(ws),
     fetchAll<TimeEntry>((a, b) =>
       supabase
         .from('time_entries')
@@ -83,7 +88,7 @@ export async function fetchReportRaw(from: string, to: string, withComments: boo
     // норма — пространства, а не профиля
     supabase
       .from('workspaces')
-      .select('planned_hours_per_day, planned_hours_per_month, work_days_per_week, client_work, priority_method')
+      .select('planned_hours_per_day, planned_hours_per_month, work_days_per_week, client_work, priority_method, kpi_enabled')
       .eq('id', ws)
       .maybeSingle(),
     // отрезки фокуса за период — у журнала нет пространства, свои задачи отберёт отчёт
@@ -112,12 +117,15 @@ export async function fetchReportRaw(from: string, to: string, withComments: boo
   if (first.error) throw first.error
   if (settings.error) throw settings.error
   const s = settings.data as {
+    kpi_enabled?: boolean
     planned_hours_per_day?: number | null
     planned_hours_per_month?: number | null
     client_work?: boolean
     priority_method?: PriorityMethod
   } | null
   return {
+    features,
+    kpiEnabled: !!s?.kpi_enabled,
     from,
     to,
     entries,
@@ -144,7 +152,7 @@ export function reportFromRaw(
 ): ReportData {
   const noRate = { hourly_rate: null, rate_currency: null }
   const cw = raw.clientWork
-  return buildReport({
+  const report = buildReport({
     from: raw.from,
     to: raw.to,
     tasks: cw ? args.tasks : args.tasks.map((t) => ({ ...t, ...noRate })),
@@ -164,6 +172,9 @@ export function reportFromRaw(
     meetingEntryIds: raw.meetingEntryIds,
     priorityMethod: raw.priorityMethod,
   })
+  report.taskResults = projectResults(raw.features, raw.kpiEnabled, args.tasks, args.groups, args.items,
+    args.entries ?? raw.entries, raw.closedTaskIds, raw.from, raw.to)
+  return report
 }
 
 /** свой логотип из настроек профиля; null — в шапке знак Semternity */
@@ -198,7 +209,7 @@ export function useReportRaw(from: string, to: string) {
   return useQuery({
     queryKey: ['report_raw', activeWorkspaceId(), from, to],
     queryFn: () => fetchReportRaw(from, to, true),
-    placeholderData: (prev) => prev,
+    placeholderData: (prev, previousQuery) => previousQuery?.queryKey[1] === activeWorkspaceId() ? prev : undefined,
     staleTime: 30_000,
   })
 }

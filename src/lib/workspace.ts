@@ -115,6 +115,7 @@ export type WorkspaceFields = Partial<
     | 'focus_mode'
     | 'focus_settings'
     | 'client_work'
+    | 'kpi_enabled'
   >
 >
 
@@ -137,6 +138,7 @@ export function useUpdateWorkspace() {
     },
     onSettled: () => {
       qc.invalidateQueries({ queryKey: ['workspaces'] })
+      qc.invalidateQueries({ queryKey: ['report_raw'] })
       // настройки основного копируются в профиль — их читают и экраны профиля
       qc.invalidateQueries({ queryKey: ['user_settings'] })
     },

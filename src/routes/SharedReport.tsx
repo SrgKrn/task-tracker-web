@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { TaskResults } from '../components/report/TaskResults'
 import { useParams } from 'react-router-dom'
 import { Button, Card, Overline, Skeleton, StageChip } from '../components/ui'
 import type { ClientSnapshot } from '../lib/clientReport'
@@ -111,6 +112,7 @@ function Ready({ snap, saving, onPdf }: { snap: ClientSnapshot; saving: boolean;
         <p className="text-sm text-text-tertiary">Сформирован {stamp}. Цифры на этот момент.</p>
       </header>
 
+      <TaskResults rows={snap.taskResults??[]}/>
       {(snap.requisites?.owner || snap.requisites?.client) && (
         <Card className="grid gap-4 p-4 sm:grid-cols-2">
           {(

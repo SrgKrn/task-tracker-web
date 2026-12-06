@@ -3,6 +3,7 @@
  * Заводит и настраивает пользователь в конструкторе групп.
  */
 export interface Group {
+  legacy?: string | null
   id: string
   user_id: string
   /** «Проекты» — в меню, группировке, фильтрах и отчётах */
@@ -68,6 +69,8 @@ export interface Status {
 }
 
 export interface Task {
+  /** null — по умолчанию у головной задачи, по выбору у подзадачи */
+  kpi_applies?: boolean | null
   id: string
   user_id: string
   name: string
@@ -124,6 +127,7 @@ export interface Task {
  * Общее на профиль — имя, фото, тема, уведомления, Telegram, Google.
  */
 export interface Workspace {
+  kpi_enabled?: boolean
   id: string
   user_id: string
   name: string

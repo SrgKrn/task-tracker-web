@@ -25,13 +25,14 @@ export function Changelog() {
   const { data: settings, isFetched } = useUserSettings()
   const markSeen = useMarkReleaseSeen()
   // список длинный: открыта только последняя версия, остальные — по нажатию на заголовок
-  const [open, setOpen] = useState<Set<string>>(() => new Set(JSON.parse(sessionStorage.getItem('review.releases')||JSON.stringify([LATEST_RELEASE.version]))))
+  const storageKey = 'review.releases.' + LATEST_RELEASE.version
+  const [open, setOpen] = useState<Set<string>>(() => new Set(JSON.parse(sessionStorage.getItem(storageKey)||JSON.stringify([LATEST_RELEASE.version]))))
   const toggle = (version: string) =>
     setOpen((prev) => {
       const next = new Set(prev)
       if (next.has(version)) next.delete(version)
       else next.add(version)
-      sessionStorage.setItem('review.releases',JSON.stringify([...next]));return next
+      sessionStorage.setItem(storageKey,JSON.stringify([...next]));return next
     })
 
   // открыли страницу — уведомление о новой версии больше не нужно

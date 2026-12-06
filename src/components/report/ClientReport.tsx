@@ -2,6 +2,7 @@ import {MonthlyResults,sources,type ResultLine} from '../MonthlyResults'
 import {useWorkflowState} from '../../lib/workflowState'
 import {useAttachments} from '../../lib/queries/attachments'
 import { useMemo, useState } from 'react'
+import { TaskResults } from './TaskResults'
 import { Link } from 'react-router-dom'
 import { Download, Pencil } from '../Icon'
 import { PickerField } from '../PickerField'
@@ -30,13 +31,14 @@ import { activeWorkspaceId } from '../../lib/workspace'
  */
 
 interface Options {
+  taskResults: boolean
   overtime: boolean
   notes: boolean
   journal: boolean
   subs: boolean
 }
 const OPTIONS_KEY = 'semternity.clientReportOptions'
-const DEFAULTS: Options = { overtime: false, notes: false, journal: true, subs: false }
+const DEFAULTS: Options = { overtime: false, notes: false, journal: true, subs: false, taskResults: false }
 
 function loadOptions(): Options {
   try {
@@ -145,6 +147,7 @@ export function ClientReport({
       owner: profile.name,
       color: item.color ?? null,
       withNotes: options.notes,
+      withTaskResults: options.taskResults,
       withJournal: options.journal,
       number,
       requisites: canReq ? { owner: settings?.report_requisites, client: item.requisites } : undefined,
@@ -185,6 +188,7 @@ export function ClientReport({
   }
 
   const toggles: { key: keyof Options; title: string; hint: string }[] = [
+    { key: 'taskResults', title: 'Поля и KPI', hint: 'поля из сводки и результаты задач выбранного клиента' },
     { key: 'subs', title: 'Подзадачи', hint: 'часы по подзадачам под каждой задачей' },
     { key: 'journal', title: 'Что сделано', hint: 'работа по дням после таблицы' },
     { key: 'notes', title: 'Комментарии к учёту', hint: 'пишутся для себя — включайте осознанно' },
@@ -238,7 +242,7 @@ export function ClientReport({
           ))}
         </div>
         {!canReq && <UpgradeNote need="pro" what="Реквизиты и свой логотип в отчёте" />}
-        {snap && snap.sprints.length > 0 && (
+        {snap && (snap.sprints.length > 0 || !!snap.taskResults?.length) && (
           <div className="flex flex-col gap-2">
             {canExport ? (
               <div className="grid grid-cols-2 gap-2">
@@ -282,12 +286,12 @@ export function ClientReport({
 
       {/* сам документ */}
       {item&&<MonthlyResults key={resultKey} list={sources(item.id,raw.from,raw.to,tasks,raw.entries,reportFiles,state.read)} lines={results} change={r=>{void state.save(resultKey,r)}}/>}
-      {snap&&snap.sprints.length>0&&<button className="review-link" data-feature="28" onClick={()=>document.getElementById('client-doc')?.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth'})}>К готовому документу →</button>}
+      {snap && (snap.sprints.length > 0 || !!snap.taskResults?.length) && <button className="review-link" data-feature="28" onClick={()=>document.getElementById('client-doc')?.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth'})}>К готовому документу →</button>}
       {!item ? (
         <EmptyState title="Выберите клиента">
           Отчёт соберётся по его задачам за выбранный период: часы, ставка и сумма к оплате.
         </EmptyState>
-      ) : !snap || snap.sprints.length === 0 ? (
+      ) : !snap || (snap.sprints.length === 0 && !snap.taskResults?.length) ? (
         <EmptyState title="Нечего показать">
           У «{item.name}» нет задач с часами или сроком в этом периоде. Выберите другой период.
         </EmptyState>
@@ -414,6 +418,7 @@ function ClientDocument({
         {party('owner', 'Исполнитель', s.owner || 'Исполнитель', s.requisites?.owner)}
         {party('client', 'Заказчик', s.client, s.requisites?.client)}
       </div>
+      <TaskResults rows={s.taskResults??[]}/>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <div className="flex flex-col">

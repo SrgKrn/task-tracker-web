@@ -1,6 +1,10 @@
 import { SprintTools } from '../components/ReviewTools'
 import { useEffect, useMemo, useState } from 'react'
-import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { TaskFeatureRows, TaskKpiPanel } from '../components/TaskFeatureRows'
+import { useTaskFeatures } from '../lib/queries/taskFeatures'
+import { taskUsesKpi } from '../lib/taskFeatures'
+import { useWorkspaces } from '../lib/workspace'
 import { AttachmentsBlock } from '../components/AttachmentsBlock'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { DatePicker } from '../components/DatePicker'
@@ -22,7 +26,7 @@ import { usePriorityMethod } from '../lib/queries/userSettings'
 import { CommentBar, TaskTimeline } from '../components/TaskTimeline'
 import { TaskDescription } from '../components/TaskDescription'
 import { useTip } from '../lib/tips'
-import { Button, ClientDot, ListGroup, Sheet } from '../components/ui'
+import { Button, ClientDot, ListGroup, Segmented, Sheet } from '../components/ui'
 import { Menu, usePopoverMode, type MenuItem } from '../components/Popover'
 import { describeError, useToast } from '../lib/Toast'
 import { formatDueDate, todayStr } from '../lib/period'
@@ -60,6 +64,12 @@ export function TaskDetail() {
   const onError = (error: unknown) => showError(describeError(error))
 
   const { data: task, isFetched } = useTask(id)
+  const [params,setParams] = useSearchParams()
+  const {data: workspaces} = useWorkspaces()
+  const features = useTaskFeatures(task?.workspace_id,task?.id)
+  const kpiEnabled = !!workspaces?.find(w=>w.id===task?.workspace_id)?.kpi_enabled
+  const hasKpi = !!task && kpiEnabled && taskUsesKpi(task)
+  const kpiTab = hasKpi && params.get('tab') === 'kpi'
   const { data: original } = useTask(task?.duplicated_from ?? undefined)
   const { data: allTasks = [] } = useTasks()
   const model = useGroupModel()
@@ -471,6 +481,10 @@ export function TaskDetail() {
           </Link>
         )}
 
+        {hasKpi && <Segmented stretch value={kpiTab?'kpi':'task'} options={[{value:'task',label:'Задача'},{value:'kpi',label:'KPI'}]}
+          onChange={tab=>setParams(old=>{const p=new URLSearchParams(old);if(tab==='kpi')p.set('tab','kpi');else p.delete('tab');return p},{replace:true})}/>}
+        {features.isError && <p className="text-sm text-danger-text" role="alert">{describeError(features.error)}</p>}
+        {!kpiTab && <>
         {/* факт и срок — одной плашкой во всю ширину (0.69). В половине ширины «10 ч 52 мин»
             обрезалось до «10 ч …»: главная цифра карточки не читалась. Полоска вместо кольца:
             план — заливка, перерасход — янтарный хвост за отметкой плана, красный — только у
@@ -501,8 +515,12 @@ export function TaskDetail() {
           {task.planned_hours > 0 && <FactBar pct={done ? 100 : pct} state={ringState} />}
         </div>
         {subtasks.length > 0 && <span className="-mt-1 text-sm text-text-secondary">в самом спринте {formatHoursMinutes(task.fact_hours)}</span>}
+        </>}
       </div>
 
+      {kpiTab ? (features.data
+        ? <TaskKpiPanel key={task.id} task={task} data={features.data}/>
+        : features.isLoading && <p className="px-5 py-3 text-sm text-text-secondary" role="status">Загружаем показатели…</p>) : <>
       <SprintTools key={task.id} task={task} total={fact}/>
       {method !== 'none' && (
         <div className="px-5 pb-4">
@@ -512,7 +530,9 @@ export function TaskDetail() {
 
       {/* свойства — строками, как в Asana: группы, план, начало, ставка, «ежедневная» */}
       <div className="px-5">
-        <TaskForm initial={formValues} statuses={statuses} compact hideStage hideDue sprints={sprintOptions} onFieldChange={saveField} />
+        <TaskForm initial={formValues} statuses={statuses} compact hideStage hideDue sprints={sprintOptions} onFieldChange={saveField}
+          extraRows={features.data && <TaskFeatureRows key={task.id} task={task} data={features.data} enabled={kpiEnabled} pending={updateTask.isPending}
+            onApply={value=>updateTask.mutate({id:task.id,fields:{kpi_applies:value}},{onError})}/>}/>
       </div>
 
       {/* разделы друг под другом вместо вкладок: всё видно одной прокруткой */}
@@ -569,6 +589,7 @@ export function TaskDetail() {
         />
       </div>
 
+      </>}
       {stageAnchor && (
         <Menu
           anchor={stageAnchor}

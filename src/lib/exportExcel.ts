@@ -1,4 +1,5 @@
 import ExcelJS from 'exceljs'
+import { resultStatus, type TaskResultRow } from './taskFeatures'
 import type { ReportData } from './report'
 import type { ClientSnapshot } from './clientReport'
 
@@ -83,6 +84,28 @@ function dataBar(ws: ExcelJS.Worksheet, ref: string) {
       } as ExcelJS.DataBarRuleType,
     ],
   })
+}
+
+function addTaskResults(wb: ExcelJS.Workbook, rows: TaskResultRow[] = []) {
+  if (!rows.length) return
+  const ws = sheet(wb, 'Поля и KPI', [
+    { header:'Проект', key:'project', width:24 }, { header:'Задача', key:'task', width:34 },
+    { header:'Тип', key:'kind', width:12 }, { header:'Название', key:'name', width:30 },
+    { header:'Значение поля', key:'value', width:32 }, { header:'План', key:'plan', width:14 },
+    { header:'Факт', key:'actual', width:14 }, { header:'Ед.', key:'unit', width:10 },
+    { header:'Выполнение', key:'status', width:18 },
+  ])
+  for (const row of rows) {
+    const base = {project:row.project, task:row.taskName}
+    for (const f of row.fields) ws.addRow({...base,kind:'Поле',name:f.name,value:f.value})
+    for (const m of row.metrics) {
+      const status = resultStatus(m)
+      const entry = ws.addRow({...base,kind:'KPI',name:m.name,plan:m.plan,actual:m.actual,unit:m.unit,status:status.label})
+      entry.getCell('status').font = {color: {argb: {success: GREEN, danger: TERRA, neutral: MUTED}[status.tone]}}
+    }
+  }
+  ws.getColumn('value').alignment = {wrapText:true,vertical:'top'}
+  filter(ws,9)
 }
 
 /** Книга без скачивания — её же можно открыть и проверить содержимое. */
@@ -273,7 +296,7 @@ export function buildWorkbook(r: ReportData): ExcelJS.Workbook {
 
   /* ── Первая группа ─────────────────────────────────────────── */
   // имена листов — из названий групп; Excel не принимает в них : \ / ? * [ ] и повторы
-  const taken = new Set(['Сводка', 'По дням', 'Спринты', 'Журнал', 'Записи'])
+  const taken = new Set(['Сводка', 'По дням', 'Спринты', 'Журнал', 'Записи', 'Поля и KPI'])
   const sheetName = (name: string) => {
     const base = name.replace(/[:\\/?*[\]]/g, ' ').trim().slice(0, 28) || 'Группа'
     let out = base
@@ -486,6 +509,7 @@ export function buildWorkbook(r: ReportData): ExcelJS.Workbook {
     records.getCell(`A${i}`).numFmt = 'dd.mm.yyyy'
     records.getCell(`${hoursCol}${i}`).numFmt = HOURS
   }
+  addTaskResults(wb,r.taskResults)
   return wb
 }
 
@@ -601,6 +625,7 @@ export function buildClientWorkbook(s: ClientSnapshot): ExcelJS.Workbook {
     }
     filter(j, s.withNotes ? 4 : 3)
   }
+  addTaskResults(wb,s.taskResults)
   return wb
 }
 

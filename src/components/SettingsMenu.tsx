@@ -171,6 +171,8 @@ function useMenu(): { title: string; items: MenuItem[] }[] {
     {
       title: 'Настройки',
       items: [
+        { to: '/settings/fields', glyph: MethodGlyph, title: 'Собственные поля' },
+        { to: '/settings/kpi', glyph: PlanGlyph, title: 'KPI', value: ws?.kpi_enabled ? 'Включён' : 'Выключен' },
         { to: '/settings/appearance', glyph: ThemeGlyph, title: 'Оформление', value: THEME_LABEL[theme] },
         {
           to: '/settings/notifications',
