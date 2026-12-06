@@ -2,7 +2,6 @@ import { SprintComparison, AcceptanceCriteria, SprintTools } from '../components
 import { useEffect, useMemo, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { SprintDesk } from '../components/SprintDesk'
-import { COMPACT_SPRINT_LIMIT } from '../lib/subtaskView'
 import { TaskFeatureRows, TaskKpiPanel } from '../components/TaskFeatureRows'
 import { useTaskFeatures } from '../lib/queries/taskFeatures'
 import { taskUsesKpi } from '../lib/taskFeatures'
@@ -99,7 +98,7 @@ export function TaskDetail() {
   const manualSort = useTaskSort() === 'manual'
   const childrenOf = useMemo(() => childrenByParent(allTasks, manualSort), [allTasks, manualSort])
   const subtasks = (id && childrenOf.get(id)) || []
-  const hasDesk = !task?.parent_id && (subtasks.length > COMPACT_SPRINT_LIMIT || (subtasks.length > 0 && params.get('tab') === 'subtasks'))
+  const hasDesk = !!task && !task.parent_id
   const deskTab = hasDesk && params.get('tab') === 'subtasks'
   function selectTab(tab: string) {
     setParams(previous => {
@@ -575,6 +574,7 @@ export function TaskDetail() {
             </h2>
             <SprintComposition
               task={task}
+              scope={scope}
               subtasks={subtasks}
               statuses={statuses}
               onApplyStatus={(statusId) => saveField({ status_id: statusId })}

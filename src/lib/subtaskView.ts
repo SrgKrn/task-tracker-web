@@ -25,6 +25,42 @@ export interface SubtaskBlock {
   tasks: Task[]
 }
 
+export interface SavedSubtaskBlock {
+  key: string
+  title: string
+  taskIds: string[]
+}
+
+export const UNASSIGNED = 'unassigned'
+export const blockFeatureKey = (parentId: string) => 'subtask-blocks.' + parentId
+
+/** До первой правки длинного списка сохраняем представление из 0.76. Короткий список начинается без блоков. */
+export function initialBlockDefinitions(tasks: Task[]): SavedSubtaskBlock[] {
+  if (tasks.length <= COMPACT_SPRINT_LIMIT) return []
+  return subtaskBlocks(tasks).map(({ key, title, tasks: children }) => ({ key, title, taskIds: children.map(task => task.id) }))
+}
+
+export function arrangeSubtasks(tasks: Task[], definitions: SavedSubtaskBlock[]): SubtaskBlock[] {
+  const groups = definitions.map(({ key, title }) => ({ key, title, tasks: [] as Task[] }))
+  const byTask = new Map<string, SubtaskBlock>()
+  definitions.forEach((definition, index) => {
+    for (const id of definition.taskIds) byTask.set(id, groups[index])
+  })
+  const rest: SubtaskBlock = { key: UNASSIGNED, title: 'Без блока', tasks: [] }
+  for (const task of tasks) (byTask.get(task.id) ?? rest).tasks.push(task)
+  return rest.tasks.length ? [...groups, rest] : groups
+}
+
+/** Одна запись перемещает выбранные строки из старых блоков и сохраняет имя и состав нового. */
+export function putSubtaskBlock(blocks: SavedSubtaskBlock[], edited: SavedSubtaskBlock): SavedSubtaskBlock[] {
+  const selected = new Set(edited.taskIds)
+  const next = blocks.map(block => block.key === edited.key ? edited : ({
+    ...block, taskIds: block.taskIds.filter(id => !selected.has(id)),
+  }))
+  if (!blocks.some(block => block.key === edited.key)) next.push(edited)
+  return next
+}
+
 /** Для плана аудита границы задают вехи в самом плане. При отсутствии вех показываем диапазоны строк. */
 export function subtaskBlocks(tasks: Task[]): SubtaskBlock[] {
   const milestones = [

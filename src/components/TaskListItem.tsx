@@ -42,6 +42,7 @@ interface TaskListItemProps {
   expandable?: boolean
   /** поиск нашёл совпадение внутри состава — показываем его, не дожидаясь нажатия */
   forceExpanded?: boolean
+  hasBlocks?: boolean
   childQuery?: string
   hideDoneSubtasks?: boolean
   /** у подзадачи вне своего спринта: чья она, иначе «Созвон» непонятно к чему относится */
@@ -112,6 +113,7 @@ export function TaskListItem({
   subtasks,
   expandable = true,
   forceExpanded = false,
+  hasBlocks = false,
   childQuery,
   hideDoneSubtasks = false,
   parentName,
@@ -133,6 +135,7 @@ export function TaskListItem({
   useTicker(isRunning)
 
   const hasSubtasks = !!subtasks && subtasks.length > 0
+  const hasContents = hasSubtasks || hasBlocks
   const [storedOpen, setOpen] = useExpanded(task.id)
   // поле новой подзадачи открыто именно здесь
   const addingHere = useAddingFor() === task.id
@@ -175,10 +178,10 @@ export function TaskListItem({
    * полоса есть у спринта с подзадачами (это кнопка раскрытия) и у пустого — только пока
    * в него вводят первую подзадачу; начать ввод — свайпом строки, кнопка «Подзадача».
    */
-  const showComposition = expandable && !task.parent_id && (hasSubtasks || addingHere)
+  const showComposition = expandable && !task.parent_id && (hasContents || addingHere)
   // пустой спринт раскрыт, только пока в него вводят первую подзадачу: запомненное
   // раскрытие пустых спринтов и давало «случайные» поля посреди списка
-  const open = showComposition && ((hasSubtasks && (storedOpen || forceExpanded)) || addingHere)
+  const open = showComposition && ((hasContents && (storedOpen || forceExpanded)) || addingHere)
   // факт активной задачи растёт на лету — считаем от started_at, а не накоплением тиков
   const live = isRunning && activeTimer ? elapsedHours(activeTimer.started_at) : 0
   const fact = rollupFact(task, subtasks) + live
@@ -575,7 +578,7 @@ export function TaskListItem({
               <button
                 type="button"
                 onClick={() => {
-                  if (!hasSubtasks) {
+                  if (!hasContents) {
                     if (addingHere) stopAdding(task.id)
                     else startAdding(task.id)
                     return
@@ -873,6 +876,7 @@ export function TaskListItem({
           {showComposition && (
             <CompositionToggle
               taskId={task.id}
+              hasBlocks={hasBlocks}
               subtasks={subtasks ?? []}
               runningTaskId={runningTaskId}
               open={open}
@@ -882,7 +886,7 @@ export function TaskListItem({
                   return
                 }
                 tap()
-                if (!hasSubtasks) {
+                if (!hasContents) {
                   // у пустого спринта полоса — это сразу «добавить подзадачу»
                   if (addingHere) stopAdding(task.id)
                   else startAdding(task.id)
@@ -921,12 +925,14 @@ export function TaskListItem({
  */
 function CompositionToggle({
   taskId,
+  hasBlocks,
   subtasks,
   runningTaskId,
   open,
   onToggle,
 }: {
   taskId: string
+  hasBlocks: boolean
   subtasks: Task[]
   runningTaskId: string | undefined
   open: boolean
@@ -937,7 +943,7 @@ function CompositionToggle({
   const isDone = (t: Task) => !!t.status_id && finalIds.has(t.status_id)
   const doneCount = subtasks.filter(isDone).length
 
-  if (subtasks.length === 0) {
+  if (subtasks.length === 0 && !hasBlocks) {
     return (
       <button
         type="button"
@@ -986,10 +992,10 @@ function CompositionToggle({
           ))}
         </span>
       )}
-      <span className="text-sm font-medium">Подзадачи</span>
-      <span className="tabular text-xs">
+      <span className="text-sm font-medium">{subtasks.length ? 'Подзадачи' : 'Блоки'}</span>
+      {subtasks.length > 0 && <span className="tabular text-xs">
         {doneCount} из {subtasks.length}
-      </span>
+      </span>}
       {/* поворот стрелки — единственная анимация раскрытия; сам состав появляется сразу */}
       <span
         className="ml-auto flex transition-transform duration-200"

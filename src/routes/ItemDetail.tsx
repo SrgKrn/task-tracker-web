@@ -1,4 +1,6 @@
 import { Brief } from '../components/ReviewTools'
+import { useWorkflowState } from '../lib/workflowState'
+import { blockFeatureKey } from '../lib/subtaskView'
 import { ItemSharing } from '../components/ItemSharing'
 import { useEffect, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
@@ -375,6 +377,7 @@ function ItemTasks({
   const { showError } = useToast()
   const onError = (error: unknown) => showError(describeError(error))
   const [showClosed, setShowClosed] = useState(false)
+  const workflow = useWorkflowState()
 
   const isDone = (t: Task) => !!t.status_id && !!statusById.get(t.status_id)?.is_final
   const active = heads.filter((t) => !isDone(t))
@@ -391,6 +394,7 @@ function ItemTasks({
       onStartTimer={() => startTimer.mutate(task.id, { onError })}
       onStopTimer={() => stopTimer.mutate(undefined, { onError })}
       subtasks={childrenOf.get(task.id)}
+      hasBlocks={workflow.read<unknown[]>(blockFeatureKey(task.id), []).length > 0}
     />
   )
 

@@ -1,11 +1,34 @@
 import { describe, expect, it } from 'vitest'
-import { matchesSubtask, previewSubtasks, subtaskBlocks } from './subtaskView'
+import { arrangeSubtasks, initialBlockDefinitions, matchesSubtask, previewSubtasks, putSubtaskBlock, subtaskBlocks, UNASSIGNED } from './subtaskView'
 import type { Task } from './types'
 
 function row(id: string, name: string, changes: Partial<Task> = {}) {
   return { id, name, description: '', end_date: null, status_id: null, ...changes } as Task
 }
 const done = (task: Task) => task.status_id === 'closed'
+
+describe('свои блоки', () => {
+  const tasks = [row('a', 'Встреча'), row('b', 'Встреча'), row('c', 'Отчёт')]
+  const first = { key: 'first', title: 'Подготовка', taskIds: ['a', 'b'] }
+  const second = { key: 'second', title: 'Сдача', taskIds: [] }
+  it('показывает пустой блок до первой задачи и любой короткий список целиком', () => {
+    expect(initialBlockDefinitions([])).toEqual([])
+    expect(initialBlockDefinitions(tasks)).toEqual([])
+    expect(arrangeSubtasks([], [second])).toEqual([{ key: 'second', title: 'Сдача', tasks: [] }])
+    expect(arrangeSubtasks(tasks, [second]).at(-1)?.tasks).toEqual(tasks)
+  })
+  it('переносит по идентификатору, сохраняет порядок и не дублирует строки с одинаковыми именами', () => {
+    const blocks = putSubtaskBlock([first, second], { ...second, title: 'Проверка', taskIds: ['b'] })
+    expect(blocks.map(b => b.taskIds)).toEqual([['a'], ['b']])
+    expect(first.taskIds).toEqual(['a', 'b'])
+    expect(arrangeSubtasks(tasks, blocks).map(b => b.tasks)).toEqual([[tasks[0]], [tasks[1]], [tasks[2]]])
+    expect(arrangeSubtasks(tasks, blocks.slice(1)).find(b => b.key === UNASSIGNED)?.tasks).toEqual([tasks[0], tasks[2]])
+  })
+  it('не показывает удалённую или перемещённую в другой спринт подзадачу по старой привязке', () => {
+    expect(arrangeSubtasks(tasks.slice(1), [first])[0].tasks).toEqual([tasks[1]])
+    expect(putSubtaskBlock([], second)).toEqual([second])
+  })
+})
 
 describe('короткий состав спринта', () => {
   it('показывает текущий таймер, затем срок, сохраняя исходный порядок при равенстве', () => {

@@ -1,4 +1,6 @@
 import { Filters,Limits,StageLoad } from '../components/ReviewTools'
+import { useWorkflowState } from '../lib/workflowState'
+import { blockFeatureKey } from '../lib/subtaskView'
 import { ProfileButton } from '../components/Avatar'
 import {SharedInboxPreview} from '../components/SharedTaskFolders'
 import {useAccountSharing} from '../lib/accountSharing'
@@ -70,6 +72,7 @@ interface ListView {
 const DEFAULT_VIEW: ListView = { sections: 'stage', collapsed: {}, showDone: true }
 
 export function TaskList() {
+  const workflow = useWorkflowState()
   const sharing=useAccountSharing()
   const sharedCounts=useMemo(()=>{
     const counts=new Map<string,number>()
@@ -717,6 +720,7 @@ export function TaskList() {
                             onDelete={() => deferredDelete(task)}
                             onToggleDone={() => toggleDone(task)}
                             subtasks={childrenOf.get(task.id)}
+                            hasBlocks={workflow.read<unknown[]>(blockFeatureKey(task.id), []).length > 0}
                             forceExpanded={matchedInside.has(task.id)}
                             childQuery={matchedInside.has(task.id) ? query : undefined}
                             hideDoneSubtasks={!view.showDone}
