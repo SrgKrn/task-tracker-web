@@ -1,3 +1,4 @@
+import { IncomingInvitations, TaskActions } from '../components/TaskInvitations'
 import { Filters,Limits,StageLoad } from '../components/ReviewTools'
 import { useWorkflowState } from '../lib/workflowState'
 import { blockFeatureKey } from '../lib/subtaskView'
@@ -496,6 +497,7 @@ export function TaskList({listing}:{listing?:SharedListing}) {
     .filter(Boolean)
     .join(' · ')
 
+  const scoped = !!listing && !listing.all
   const toggleSection = (id: string, collapsed: boolean) =>
     setView({ ...view, collapsed: { ...view.collapsed, [id]: !collapsed } })
 
@@ -504,8 +506,10 @@ export function TaskList({listing}:{listing?:SharedListing}) {
       <div className="safe-top">
         <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-2 px-5 pt-3.5 pb-2">
           <div className="flex min-w-0 flex-1 basis-56 flex-col gap-0.5">
-            <WorkspaceTag className="mb-1 self-start" />
-            <h1 className="truncate text-2xl font-semibold tracking-[-0.02em] text-text">{listing?.name ?? (table && folder ? folder.name : 'Задачи')}</h1>
+            {scoped ? <h2 className="text-md font-semibold text-text">Задачи</h2> : <>
+              <WorkspaceTag className="mb-1 self-start" />
+              <h1 className="truncate text-2xl font-semibold tracking-[-0.02em] text-text">{listing?.name ?? (table && folder ? folder.name : 'Задачи')}</h1>
+            </>}
             <Overline>
               {plural(activeHeads.length, ACTIVE_TASKS)} · <FactSum tasks={activeHeads} childrenOf={childrenOf} activeTimer={activeTimer} plan={totalPlan} />
             </Overline>
@@ -519,9 +523,12 @@ export function TaskList({listing}:{listing?:SharedListing}) {
               options={(['list', 'board', 'calendar'] as const).map((v) => ({ value: v, label: TASK_VIEW_LABEL[v] }))}
             />
           )}
-          <ProfileButton />
+          {!scoped && <ProfileButton />}
         </div>
       </div>
+
+      {!scoped && <TaskActions/>}
+      {!!sharing.data?.invites.length && <IncomingInvitations invites={sharing.data.invites}/>}
 
       {/* на компьютере поиск, фильтр и порядок — одной строкой инструментов над списком (0.60) */}
       <div className="flex items-center gap-2 px-5 pb-2.5">

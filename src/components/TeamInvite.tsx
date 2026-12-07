@@ -66,6 +66,8 @@ export function TeamInvite({data,params,execute,busy,fixedTarget=false}:{data:Te
     if(result)setSent({target,person,role:level})
   }
   if(fixedTarget&&!target)return <p role="status">Приглашение недоступно. Проверьте права на эту карточку.</p>
+  if(!choices.length)return <div className="grid gap-3"><p>Чтобы пригласить коллегу, создайте задачу или проект.</p>
+    <div className="flex flex-wrap gap-4 text-accent-text"><Link to="/tasks/new">Создать задачу</Link><Link to="/tasks?view=projects">Открыть проекты</Link></div></div>
   if(created){
     const link=data.links.find(l=>l.id===created.id)
     const active=link?.state==='active'
@@ -73,7 +75,7 @@ export function TeamInvite({data,params,execute,busy,fixedTarget=false}:{data:Te
       <div><strong>{created.target.name}</strong><small>{scopeNames[created.target.kind]} · {created.target.path}</small></div>
       <p>{roleName(created.level,created.target.kind==='task')} · {scopeHint(created.target)}</p>
       {active&&<><LinkActions id={created.id}/><small>Для одного человека. Действует до {inviteDate(link.expires_at)}.</small></>}
-      <div className="sh-actions"><Link className="tw-link" to="/team?view=access">Приглашения и доступ</Link><button type="button" onClick={()=>{setCreated(null);setKey('');setLevel(1)}}>Добавить ещё</button></div></section>
+      <div className="sh-actions"><Link className="tw-link" to="/settings/access">Приглашения и доступ</Link><button type="button" onClick={()=>{setCreated(null);setKey('');setLevel(1)}}>Добавить ещё</button></div></section>
   }
   if(sent){
     const p=data.people.find(v=>v.id===sent.person)
@@ -86,7 +88,6 @@ export function TeamInvite({data,params,execute,busy,fixedTarget=false}:{data:Te
   }
   const TargetIcon=target?scopeIcons[target.kind]:TabTasks
   return <form className="sh-paper sh-invite" onSubmit={event=>{event.preventDefault();void send()}}>
-    {!fixedTarget&&<h2>Добавить участника</h2>}
     <fieldset className="sh-method"><legend>Как пригласить</legend><div>
       <button type="button" aria-pressed={method==='link'} onClick={()=>setMethod('link')}>По ссылке</button>
       <button type="button" aria-pressed={method==='person'} onClick={()=>setMethod('person')}>Из списка</button></div></fieldset>
@@ -101,7 +102,7 @@ export function TeamInvite({data,params,execute,busy,fixedTarget=false}:{data:Te
       <p className="sh-role-help">{roleHelp(level,target.kind)}</p>
       <div className="sh-preview"><Shield size={17}/><div><strong>{target.kind==='task'?'Доступ к выбранной задаче':'В выбранной карточке сейчас '+taskCount(target.count)}</strong><small>{scopeHint(target)}</small></div></div>
       {method==='link'?<small>Один человек сможет принять ссылку в течение 7 дней. Участник войдёт в свой аккаунт Semternity или зарегистрируется.</small>:
-        (existing||covered)&&<p className="sh-note">{existing?(existing.accepted?'У участника уже есть прямой доступ.':'Приглашение уже ожидает ответа.'):'Эти права уже действуют через раздел или проект.'} <Link to="/team?view=access">Посмотреть доступ</Link></p>}
+        (existing||covered)&&<p className="sh-note">{existing?(existing.accepted?'У участника уже есть прямой доступ.':'Приглашение уже ожидает ответа.'):'Эти права уже действуют через раздел или проект.'} <Link to="/settings/access">Посмотреть доступ</Link></p>}
       <div className="sh-actions"><button type="submit" className="tw-primary" disabled={busy||method==='person'&&(!selectedPerson||!!existing||covered)}><Send size={16}/> {method==='link'?'Создать ссылку':'Отправить приглашение'}</button></div>
     </>}
   </form>

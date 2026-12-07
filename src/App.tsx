@@ -25,6 +25,7 @@ import { Welcome } from './routes/Welcome'
 const settingsRoute = () => import('./routes/Settings')
 const FieldsSettings = lazy(() => import('./routes/TaskFeatureSettings').then(m=>({default:m.FieldsSettings})))
 const KpiSettings = lazy(() => import('./routes/TaskFeatureSettings').then(m=>({default:m.KpiSettings})))
+const AccessSettings = lazy(() => import('./routes/AccessSettings').then(m => ({ default: m.AccessSettings })))
 const Settings = lazy(() => settingsRoute().then((m) => ({ default: m.Settings })))
 const AppearanceSettings = lazy(() => settingsRoute().then((m) => ({ default: m.AppearanceSettings })))
 const NotificationSettings = lazy(() => settingsRoute().then((m) => ({ default: m.NotificationSettings })))
@@ -104,6 +105,7 @@ export default function App() {
         <Route path="/projects/:id" element={<LegacyItemRedirect />} />
         <Route path="/statuses" element={<SettingsShell><StatusesAdmin /></SettingsShell>} />
         <Route path="/settings" element={<Settings />} />
+        <Route path="/settings/access" element={<AccessSettings />} />
         <Route path="/settings/fields" element={<FieldsSettings />} />
         <Route path="/settings/kpi" element={<KpiSettings />} />
         <Route path="/settings/appearance" element={<AppearanceSettings />} />

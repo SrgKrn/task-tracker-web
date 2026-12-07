@@ -1,3 +1,4 @@
+import {TaskProjects} from '../components/TaskInvitations'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {useQueryClient} from '@tanstack/react-query'
 import { Navigate, Outlet, useLocation, useMatch } from 'react-router-dom'
@@ -152,6 +153,7 @@ export function TaskWorkspace() {
   // доска и календарь (0.64) — во всю ширину, карточка открывается справа своей ширины
   const view=useTaskView()[0]
   const wide = view !== 'list'
+  if(!hasDetail && !scope && new URLSearchParams(location.search).get('view')==='projects')return <TaskProjects/>
   if(selected && new URLSearchParams(location.search).has('shared')){
     const params=new URLSearchParams(location.search)
     params.delete('shared')

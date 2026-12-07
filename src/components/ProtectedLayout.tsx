@@ -1,3 +1,4 @@
+import { InvitationDialog } from './AccountShareControls'
 import {NativeTasksProvider} from '../lib/nativeTasks'
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom'
@@ -101,6 +102,7 @@ function SignedIn() {
       {/* на телефоне учёт — плашкой над таб-баром на любом экране (0.57) */}
       <ActiveTimerBar placement="bottom" />
       <BottomTabBar onCreate={() => setSheetOpen(true)} />
+      <InvitationDialog />
       <ReleaseBanner />
       <FocusWatcher />
       {/* подсказки рядом с функциями (0.43) */}

@@ -54,7 +54,7 @@ export function BottomTabBar({ onCreate }: { onCreate: () => void }) {
         <span className={`tab-icon ${active ? 'text-accent' : ''}`} data-active={active || undefined}>
           <tab.Icon size={20} />
         </span>
-        <span className="tab-label truncate">{tab.shortLabel??tab.label}</span>
+        <span className="tab-label truncate">{tab.label}</span>
       </Link>
     )
   }

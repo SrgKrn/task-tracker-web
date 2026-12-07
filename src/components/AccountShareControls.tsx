@@ -1,29 +1,61 @@
 import {useState} from 'react'
-import {Link} from 'react-router-dom'
+import {Link,useLocation,useNavigate,useSearchParams} from 'react-router-dom'
 import {accountDestination,useAccountSharing,useSharingAction} from '../lib/accountSharing'
-import {ancestry,type Grant,type Membership,type TeamData,type TeamTask} from '../lib/team'
+import {ancestry,type Membership,type TeamData,type TeamTask} from '../lib/team'
 import {grantQuery,roleName} from '../lib/teamSharing'
-import {Plus,Users} from './Icon'
+import {Users} from './Icon'
 import {TeamInvite} from './TeamInvite'
-import {ChangeGrant} from './TeamAccess'
-import {LinkRegister} from './TeamLinkActions'
 import {Button,fieldClass,ListGroup,SectionTitle,Sheet} from './ui'
 
-export function InviteControl({by,id}:{by:'Task'|'Node'|'Item';id:string}){
-  const {data}=useAccountSharing(), {busy,execute}=useSharingAction()
-  const [open,setOpen]=useState(false)
-  return <>
-    <Button onClick={()=>setOpen(true)}><Plus size={15}/>Пригласить</Button>
-    <Sheet open={open} onClose={()=>setOpen(false)} title="Пригласить участника">
-      {open&&data&&<div className="tw account-invite"><TeamInvite fixedTarget data={data} busy={busy} execute={execute} params={new URLSearchParams({['share'+by]:id})}/></div>}
-    </Sheet>
-  </>
+const targetKeys = ['shareTask', 'shareNode', 'shareItem'] as const
+type InviteTarget = {by: 'Task' | 'Node' | 'Item'; id: string} | {by?: undefined; id?: undefined}
+
+export function InviteControl({by, id}: InviteTarget) {
+  const location = useLocation()
+  const navigate = useNavigate()
+  function open() {
+    const params = new URLSearchParams(location.search)
+    params.set('invite', '1')
+    if (by) params.set('share' + by, id)
+    navigate({pathname: location.pathname, search: params.toString()}, {
+      state: {...location.state, invitationDialog: true}, preventScrollReset: true,
+    })
+  }
+  return <Button aria-haspopup="dialog" onClick={open}><Users size={15}/>Пригласить</Button>
+}
+
+export function InvitationDialog() {
+  const [params] = useSearchParams()
+  return params.get('invite') === '1' ? <OpenInvitation params={params}/> : null
+}
+
+function OpenInvitation({params}: {params: URLSearchParams}) {
+  const location = useLocation()
+  const navigate = useNavigate()
+  const query = useAccountSharing()
+  const {execute, busy} = useSharingAction()
+  const fixedTarget = targetKeys.some(key => params.has(key))
+  function close() {
+    if (location.state?.invitationDialog) {
+      navigate(-1)
+      return
+    }
+    const clean = new URLSearchParams(params)
+    for (const key of ['invite', ...targetKeys]) clean.delete(key)
+    navigate({pathname: location.pathname, search: clean.toString()}, {
+      replace: true, state: location.state, preventScrollReset: true,
+    })
+  }
+  return <Sheet open onClose={close} title="Пригласить участника">
+    {query.data ? <div className="tw account-invite"><TeamInvite key={params.toString()} fixedTarget={fixedTarget}
+      data={query.data} busy={busy} execute={execute} params={params}/></div> :
+      <p role="status">{query.isError ? <Button onClick={() => void query.refetch()}>Повторить загрузку приглашения</Button> : 'Загружаем…'}</p>}
+  </Sheet>
 }
 
 type AccessTarget={field:'node_id'|'item_id'|'task_id';id:string;access:number}
 
 export function MemberRows({members,data,target}:{members:Membership[];data:TeamData;target:AccessTarget}){
-  const {execute,busy}=useSharingAction()
   const own=target.access===5,task=target.field==='task_id'?data.tasks.find(t=>t.id===target.id):undefined
   const direct=data.grants.filter(g=>g[target.field]===target.id)
   const ancestors=new Set(ancestry(data.nodes,task?.node_id??(target.field==='node_id'?target.id:'')).map(n=>n.id))
@@ -31,7 +63,6 @@ export function MemberRows({members,data,target}:{members:Membership[];data:Team
   const inherited=data.grants.filter(g=>g.accepted&&g[target.field]!==target.id&&
     (g.node_id&&ancestors.has(g.node_id)||g.item_id&&contents.has(g.item_id)))
   const pending=own?direct.filter(g=>!g.accepted):[]
-  const controls=(g:Grant)=><div className="tw account-team"><ChangeGrant key={g.id+':'+g.revision} data={data} grant={g} execute={execute} busy={busy}/></div>
   return <div className="grid gap-3"><ListGroup>{members.map(m=>{
     const grant=direct.find(g=>g.accepted&&g.person_id===m.id)
     const source=inherited.find(g=>g.person_id===m.id&&g.level===m.access)
@@ -42,13 +73,12 @@ export function MemberRows({members,data,target}:{members:Membership[];data:Team
         <span className="block text-xs text-text-secondary">{roleName(m.access,!!task&&grant?.level===3)}
           {source&&origin&&(!grant||grant.level<m.access)&&<> · из <Link className="text-accent-text" to={origin}>«{source.name}»</Link></>}</span>
       </div>
-      {own&&grant&&controls(grant)}
     </div>
   })}</ListGroup>
     {!!pending.length&&<section className="grid gap-2"><SectionTitle count={pending.length}>Ожидают ответа</SectionTitle><ListGroup>{pending.map(g=><div key={g.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
       <div><strong className="text-sm font-medium text-text">{data.people.find(p=>p.id===g.person_id)?.label??'Участник'}</strong><small className="block text-xs text-text-secondary">{roleName(g.level,!!task)}</small></div>
-      {controls(g)}</div>)}</ListGroup></section>}
-    {own&&data.links.some(l=>l[target.field]===target.id)&&<div className="tw account-invite"><LinkRegister links={data.links.filter(l=>l[target.field]===target.id)} execute={execute} busy={busy}/></div>}
+      </div>)}</ListGroup></section>}
+    {own&&<Link className="inline-flex min-h-9 items-center text-sm font-medium text-accent-text" to="/settings/access">Управлять доступом в профиле</Link>}
   </div>
 }
 
@@ -83,7 +113,6 @@ function TaskPeopleForm({data,task,members}:{data:TeamData;task:TeamTask;members
       {changed&&<button type="button" className="self-start text-sm text-accent-text" onClick={()=>setSelection({id:task.assignee_id??'',version:task.version})}>Задача изменилась. Обновить назначение</button>}
       {selection.id!==(task.assignee_id??'')&&<Button type="submit" className="self-start" disabled={busy||changed}>Сохранить ответственного</Button>}
     </form>}
-    {task.access===5&&<Link className="text-sm font-medium text-accent-text" to="/team?view=access">Управление приглашениями и доступом</Link>}
     {!!targets.length&&<div className="border-t border-divider pt-2"><Button variant="ghost" onClick={()=>setMoving(v=>!v)}>Перенести внутри раздела</Button>
       {moving&&<div className="mt-2 grid gap-2"><select aria-label="Карточка назначения" className={fieldClass} value={dest} onChange={e=>setDest(e.target.value)}>
         <option value="">Выберите карточку</option>{targets.map(n=><option key={n.id} value={n.id}>{n.name}</option>)}</select>

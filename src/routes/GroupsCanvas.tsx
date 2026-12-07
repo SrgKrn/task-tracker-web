@@ -164,7 +164,7 @@ export function GroupsCanvas() {
         Профиль
       </button>
       <h1 className="mb-1 text-xl font-semibold tracking-[-0.01em] text-text">Структура</h1><Structure/>
-      <Link to="/team" className="mb-3 inline-flex min-h-11 items-center text-accent-text">Совместная работа · проекты и участники →</Link>
+      <Link to="/tasks?view=projects" className="mb-3 inline-flex min-h-11 items-center text-accent-text">Проекты в задачах →</Link>
       <p className="mb-4 text-sm text-text-secondary">
         Группы — то, по чему раскладываются задачи. Стрелка «входит в»: выберете проект в задаче — клиент подставится сам.
       </p>

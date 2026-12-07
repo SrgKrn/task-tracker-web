@@ -78,9 +78,9 @@ export function SharedScopeTools({data,listing,scope}:{data:TeamData;listing:Sha
   if(!listing.available)return <div className="safe-top px-5 py-5"><EmptyState title="Доступ закрыт" action={<Link className="text-accent-text" to="/tasks">К моим задачам</Link>}>Этот раздел больше не доступен вашему аккаунту.</EmptyState></div>
   const parent=node&&data.nodes.find(n=>n.id===node.parent_id&&n.access>0)
   const hasShared=data.grants.some(g=>g.person_id===data.me.id&&g.accepted)
-  const back=parent?'/tasks?section='+parent.id:node?.access===5?'/team?view=projects&workspace='+node.workspace_id:
+  const back=parent?'/tasks?section='+parent.id:node?'/tasks?view=projects&workspace='+node.workspace_id:
     item?.access===5?'/items/'+item.id:all||!hasShared?'/tasks':'/tasks?shared=1'
-  const backLabel=parent?.name??(node?.access===5?'Проекты':item?.access===5?item.name:back==='/tasks'?'Задачи':'Со мной поделились')
+  const backLabel=parent?.name??(node?'Проекты':item?.access===5?item.name:back==='/tasks'?'Задачи':'Со мной поделились')
   const stages=data.statuses.filter(s=>s.workspace_id===(node??item)?.workspace_id)
   const eligible=node?data.members.filter(m=>m.node_id===node.id&&m.access>=3):
     data.itemMembers.filter(m=>m.item_id===item?.id&&m.access>=3)
