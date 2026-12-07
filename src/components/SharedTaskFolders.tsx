@@ -1,13 +1,14 @@
+import {visibleHeads,useNativeTasks} from '../lib/nativeTasks'
 import {useState} from 'react'
 import {Link,useLocation,useNavigate} from 'react-router-dom'
 import {accountDestination,taskScope,useAccountSharing,useSharingAction,type SharedListing} from '../lib/accountSharing'
-import {ancestry,personName,roles,type Grant,type TeamData} from '../lib/team'
+import {ancestry,roles,type Grant,type TeamData} from '../lib/team'
 import {grantLabel,grantQuery,roleName,taskCount} from '../lib/teamSharing'
-import {ArrowLeft,Book,Check,ChevronRight,Plus,Search,Shield,TabTasks,Users} from './Icon'
+import {ArrowLeft,Book,ChevronRight,Plus,Shield,TabTasks,Users} from './Icon'
 import {InviteControl,MemberRows} from './AccountShareControls'
 import {ItemPlacements,NewProjectNode} from './TeamProjects'
 import {ProfileButton} from './Avatar'
-import {Button,Chip,EmptyState,fieldClass,ListGroup,Overline,SectionTitle,Sheet} from './ui'
+import {Button,EmptyState,fieldClass,ListGroup,Overline,SectionTitle,Sheet} from './ui'
 
 const row='flex min-h-12 w-full items-center gap-3 px-3 py-2 text-left text-text hover:bg-surface-hover'
 const secondary='text-sm text-text-secondary'
@@ -25,27 +26,13 @@ function GrantRows({entries,data}:{entries:Grant[];data:TeamData}){
   })}</ListGroup>
 }
 
-export function SharedInboxPreview({data,search}:{data:TeamData;search:string}){
-  const q=search.trim().toLocaleLowerCase('ru')
-  const entries=data.grants.filter(g=>g.person_id===data.me.id&&g.accepted)
-  if(!entries.length)return null
-  const matches=entries.filter(g=>g.name.toLocaleLowerCase('ru').includes(q))
-  const tasks=q?data.tasks.filter(t=>t.access<5&&t.name.toLocaleLowerCase('ru').includes(q)&&!matches.some(g=>g.task_id===t.id)):[]
-  if(!matches.length&&!tasks.length)return null
-  return <section className="grid gap-2 px-5 pb-3" aria-label="Со мной поделились">
-    <div className="flex items-center justify-between gap-2"><SectionTitle><Users size={16}/>Со мной поделились</SectionTitle>
-      <Link to="/tasks?shared=1" className="inline-flex min-h-8 items-center gap-1 text-sm font-medium text-accent-text">Все<ChevronRight size={13}/></Link></div>
-    {!!matches.length&&<GrantRows entries={matches.slice(0,3)} data={data}/>}
-    {!!tasks.length&&<ListGroup>{tasks.slice(0,8).map(t=><Link className={row} key={t.id} to={'/tasks/'+t.id+'?shared=1'}><TabTasks size={15}/><span className="min-w-0 flex-1 break-words">{t.name}</span><ChevronRight size={14}/></Link>)}</ListGroup>}
-  </section>
-}
-
 export function SidebarSharedFolder(){
   const {data}=useAccountSharing(), location=useLocation()
+  const {catalog}=useNativeTasks()
   if(!data?.grants.some(g=>g.person_id===data.me.id&&g.accepted))return null
-  const active=location.pathname.startsWith('/tasks')&&(!!taskScope(new URLSearchParams(location.search))||data.tasks.some(t=>t.access<5&&location.pathname==='/tasks/'+t.id))
+  const active=location.pathname.startsWith('/tasks')&&!!taskScope(new URLSearchParams(location.search))
   return <Link to="/tasks?shared=1" aria-current={active?'page':undefined} className={'flex min-h-8 items-center gap-2.5 rounded-sm px-2.5 text-sm '+(active?'bg-surface-selected font-medium text-accent-text':'text-text-secondary hover:bg-surface-sunken')}>
-    <Users size={15}/><span className="min-w-0 flex-1 truncate">Со мной поделились</span><span className="tabular text-xs">{data.tasks.filter(t=>t.access<5).length}</span>
+    <Users size={15}/><span className="min-w-0 flex-1 truncate">Со мной поделились</span><span className="tabular text-xs">{visibleHeads(catalog.tasks).length}</span>
   </Link>
 }
 
@@ -83,12 +70,11 @@ export function SharedFolderInfo({data,listing,showChildren=true}:{data:TeamData
   </div>
 }
 
-export function SharedTaskList({data,listing,scope,selected}:{data:TeamData;listing:SharedListing;scope:string;selected?:string}){
-  const [query,setQuery]=useState(''),[mine,setMine]=useState(false),[info,setInfo]=useState(false),[create,setCreate]=useState(false),[name,setName]=useState('')
+export function SharedScopeTools({data,listing,scope}:{data:TeamData;listing:SharedListing;scope:string}){
+  const [info,setInfo]=useState(false),[create,setCreate]=useState(false),[name,setName]=useState('')
   const navigate=useNavigate(), {execute,busy}=useSharingAction()
   const [assignee,setAssignee]=useState(data.me.id),[status,setStatus]=useState('')
   const {node,item,all,kind,tasks}=listing
-  const filtered=tasks.filter(t=>(!mine||t.assignee_id===data.me.id||t.direct_level===3)&&t.name.toLocaleLowerCase('ru').includes(query.trim().toLocaleLowerCase('ru')))
   if(!listing.available)return <div className="safe-top px-5 py-5"><EmptyState title="Доступ закрыт" action={<Link className="text-accent-text" to="/tasks">К моим задачам</Link>}>Этот раздел больше не доступен вашему аккаунту.</EmptyState></div>
   const parent=node&&data.nodes.find(n=>n.id===node.parent_id&&n.access>0)
   const hasShared=data.grants.some(g=>g.person_id===data.me.id&&g.accepted)
@@ -114,18 +100,6 @@ export function SharedTaskList({data,listing,scope,selected}:{data:TeamData;list
     </div>
     {node&&node.kind!=='element'&&<div className="lg:hidden"><ProjectChildren listing={listing}/></div>}
     {item&&<div className="lg:hidden"><ItemPlacements data={data} item={item}/></div>}
-    <label className="flex h-[var(--tap)] items-center gap-2 rounded-sm bg-surface-sunken px-2.5 text-text-secondary"><Search size={16}/>
-      <input type="search" aria-label="Поиск по общим задачам" placeholder="Поиск по задачам" className="min-w-0 flex-1 bg-transparent text-[length:var(--input-size)] text-text outline-none" value={query} onChange={e=>setQuery(e.target.value)}/></label>
-    <div className="flex flex-wrap gap-2"><Chip active={!mine} onClick={()=>setMine(false)}>Все</Chip><Chip active={mine} onClick={()=>setMine(true)}>Поручены мне</Chip></div>
-    {filtered.length?<ListGroup>{filtered.map(t=>{
-      const current=t.id===selected, status=data.statuses.find(s=>s.id===t.status_id)
-      return <Link key={t.id} aria-current={current?'page':undefined} to={'/tasks/'+t.id+scope} className={row+(current?' bg-surface-selected':'')}>
-        <span aria-hidden className={'grid h-5 w-5 shrink-0 place-items-center rounded-full border '+(t.done?'border-success text-success':'border-border-strong')}>{t.done&&<Check size={12}/>}</span>
-        <span className="min-w-0 flex-1"><strong className={'block break-words text-base font-medium '+(t.done?'text-text-secondary line-through':'')}>{t.name}</strong>
-          <span className="block text-xs text-text-secondary">{status?.label??'Без этапа'} · {t.assignee_id?'Ответственный · ':''}{personName(data,t.assignee_id)}</span>
-          {t.author_id!==t.assignee_id&&<span className="block text-xs text-text-secondary">Автор · {personName(data,t.author_id)}</span>}</span><ChevronRight size={14} className="text-text-tertiary"/>
-      </Link>
-    })}</ListGroup>:<EmptyState title={query?'Ничего не нашлось':mine?'Вам пока ничего не поручено':'Пока нет общих задач'}/>}
     <Sheet open={info} onClose={()=>setInfo(false)} title={listing.name}>{info&&<SharedFolderInfo data={data} listing={listing} showChildren={false}/>}</Sheet>
     <Sheet open={create&&listing.access>=3} onClose={()=>setCreate(false)} title="Новая задача">
       <form className="grid gap-3" onSubmit={async e=>{

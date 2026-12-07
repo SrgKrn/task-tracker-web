@@ -1,4 +1,5 @@
 import { useId, useRef, useState } from 'react'
+import { useTaskAccess } from '../lib/nativeTasks'
 import { addInputId, setOpen, startAdding, stopAdding, useAddingFor } from '../lib/expanded'
 import { Link, useNavigate } from 'react-router-dom'
 import { Menu, usePopoverMode } from './Popover'
@@ -32,6 +33,7 @@ interface SubtaskListProps {
 
 
 export function SubtaskList({ parent, subtasks, hideDone = false, nested = false, id, childQuery = '', scope }: SubtaskListProps) {
+  const {grant,manageBlocks,addChild}=useTaskAccess(parent.id)
   const { activeTimer, isDone, rowProps } = useSubtaskActions()
   const store = useSprintBlocks(parent, subtasks)
   const [editor, setEditor] = useState<string | null>(null)
@@ -45,7 +47,7 @@ export function SubtaskList({ parent, subtasks, hideDone = false, nested = false
   const visible = hideDone && !(long && expanded) ? subtasks.filter(task => !isDone(task)) : subtasks
   const rows = preview ? previewSubtasks(visible, activeTimer?.task_id, isDone, childQuery) : visible
   const grouped = !preview && store.definitions.length > 0
-  const canSort = !preview && !grouped && rows.length > 1
+  const canSort = !grant && !preview && !grouped && rows.length > 1
   useDragSort(boxRef, { enabled: canSort, onDrop: (from, to) => moveTask(rows, from, to) })
 
   const matches = childQuery ? visible.filter(task => matchesSubtask(task, childQuery)).length : 0
@@ -72,7 +74,7 @@ export function SubtaskList({ parent, subtasks, hideDone = false, nested = false
           if (!children.length && block.tasks.length) return null
           return <div key={block.key} className="sub-inline-group">
             <div className="sub-inline-head"><strong>{block.title}</strong><small>{children.length}</small>
-              {block.key !== UNASSIGNED && <EditBlockButton title={block.title} onClick={() => setEditor(block.key)}/>}
+              {manageBlocks && block.key !== UNASSIGNED && <EditBlockButton title={block.title} onClick={() => setEditor(block.key)}/>}
             </div>
             {children.map(task => row(task))}
           </div>
@@ -84,8 +86,8 @@ export function SubtaskList({ parent, subtasks, hideDone = false, nested = false
         {long && <button type="button" className="sub-show-all" aria-controls={listId} aria-expanded={expanded} onClick={toggle}>
           {expanded ? 'Свернуть' : 'Показать все'}
         </button>}
-        <NewBlockButton onClick={() => setEditor('new')}/>
-        <AddSubtask parent={parent} store={store} formKey={nested ? parent.id : 'card-' + parent.id} onCreated={() => setExpanded(true)}/>
+        {manageBlocks && <NewBlockButton onClick={() => setEditor('new')}/>}
+        {addChild && <AddSubtask manageBlocks={manageBlocks} parent={parent} store={store} formKey={nested ? parent.id : 'card-' + parent.id} onCreated={() => setExpanded(true)}/>}
       </div>
       <SubtaskBlockEditor target={editor} store={store} tasks={subtasks} onClose={() => setEditor(null)} onSaved={() => setExpanded(true)}/>
     </section>
@@ -96,7 +98,7 @@ export function SubtaskRow({
   task,
   status,
   activeTimer,
-  canClose,
+  canClose, canTrack=true,
   onStart,
   onStop,
   onToggleDone,
@@ -110,6 +112,7 @@ export function SubtaskRow({
   task: Task
   status: Status | undefined
   activeTimer: ActiveTimer | null | undefined
+  canTrack?:boolean
   canClose: boolean
   onStart: () => void
   onStop: () => void
@@ -169,7 +172,7 @@ export function SubtaskRow({
           onClose={() => setMenuAt(null)}
           items={[
             { label: 'Открыть', onSelect: () => { onOpen?.(); navigate(`/tasks/${task.id}${scope}`, { state: fromDesk ? { subtaskDesk: fromDesk } : null }) } },
-            isRunning ? { label: 'Остановить учёт', onSelect: onStop } : { label: 'Начать учёт', onSelect: onStart },
+            ...(isRunning || canTrack ? [isRunning ? { label: 'Остановить учёт', onSelect: onStop } : { label: 'Начать учёт', onSelect: onStart }] : []),
             ...(canClose ? [{ label: done ? 'Вернуть в работу' : 'Готово', onSelect: onToggleDone }] : []),
           ]}
         />
@@ -181,11 +184,11 @@ export function SubtaskRow({
         pct={done ? 100 : pct}
         state={ringState}
         centerBg={isRunning ? 'var(--accent)' : bg}
-        onClick={() => {
+        onClick={canTrack || isRunning ? () => {
           tap()
           if (isRunning) onStop()
           else onStart()
-        }}
+        } : undefined}
         ariaLabel={`${isRunning ? 'Остановить учёт' : 'Начать учёт'}: ${task.name}`}
       >
         {isRunning ? (
@@ -193,7 +196,7 @@ export function SubtaskRow({
         ) : done ? (
           <Check size={11} className="text-success" />
         ) : (
-          <PlayGlyph size={6} />
+          canTrack ? <PlayGlyph size={6} /> : null
         )}
       </Ring>
       </span>
@@ -237,7 +240,7 @@ export function SubtaskRow({
 }
 
 /** Название — и всё: значения групп подзадача берёт у спринта. */
-function AddSubtask({ parent, store, formKey, onCreated }: { parent: Task; store: SprintBlocks; formKey: string; onCreated: () => void }) {
+function AddSubtask({ parent, store, formKey, onCreated, manageBlocks }: { manageBlocks:boolean; parent: Task; store: SprintBlocks; formKey: string; onCreated: () => void }) {
   const { add, busy } = useCreateGroupedSubtask(parent, store)
   const editing = useAddingFor() === formKey
   const [name, setName] = useState('')
@@ -255,7 +258,7 @@ function AddSubtask({ parent, store, formKey, onCreated }: { parent: Task; store
     return (
       <button
         type="button"
-        onClick={() => { setBlockKey(store.custom && store.definitions.length === 1 ? store.definitions[0].key : ''); startAdding(formKey) }}
+        onClick={() => { setBlockKey(manageBlocks && store.custom && store.definitions.length === 1 ? store.definitions[0].key : ''); startAdding(formKey) }}
         className="sub-add-task"
       >
         <Plus size={14} />
@@ -306,7 +309,7 @@ function AddSubtask({ parent, store, formKey, onCreated }: { parent: Task; store
         Добавить
       </button>
       </div>
-      <TaskBlockSelect store={store} value={blockKey} onChange={setBlockKey}/>
+      {manageBlocks && <TaskBlockSelect store={store} value={blockKey} onChange={setBlockKey}/> }
     </form>
   )
 }

@@ -11,7 +11,7 @@ import { ExternalLink } from './Icon'
  * Готовый текст показывается со ссылками (0.67): ссылка открывается в новой вкладке, касание
  * мимо ссылки — правка. Поле ввода ссылки кликабельными сделать не может.
  */
-export function TaskDescription({ task }: { task: Task }) {
+export function TaskDescription({ task, readOnly=false }: { task: Task; readOnly?:boolean }) {
   const update = useUpdateTask()
   const { showError, showSuccess } = useToast()
   const saved = task.description ?? ''
@@ -71,26 +71,26 @@ export function TaskDescription({ task }: { task: Task }) {
     )
   }
 
-  if (!editing && !focused && draft.trim()) {
+  if (readOnly || !editing && !focused && draft.trim()) {
     return (
       <div
-        role="button"
-        tabIndex={0}
-        aria-label="Описание задачи. Нажмите, чтобы изменить"
+        role={readOnly?undefined:'button'}
+        tabIndex={readOnly?undefined:0}
+        aria-label={readOnly?'Описание задачи':'Описание задачи. Нажмите, чтобы изменить'}
         onClick={() => {
           // выделяли текст, чтобы скопировать, — не открываем правку
-          if (window.getSelection()?.toString()) return
+          if (readOnly || window.getSelection()?.toString()) return
           setEditing(true)
         }}
         onKeyDown={(e) => {
-          if (e.key === 'Enter' && e.target === e.currentTarget) {
+          if (!readOnly && e.key === 'Enter' && e.target === e.currentTarget) {
             e.preventDefault()
             setEditing(true)
           }
         }}
         className="min-h-[var(--tap)] w-full cursor-text rounded-md border border-border bg-surface px-3.5 py-3 text-base leading-[1.5] break-words whitespace-pre-wrap text-text lg:hover:border-border-strong"
       >
-        {linkifyParts(draft).map((part, i) =>
+        {linkifyParts((readOnly?task.description:draft) || 'Описания пока нет').map((part, i) =>
           part.kind === 'text' ? (
             part.text
           ) : (

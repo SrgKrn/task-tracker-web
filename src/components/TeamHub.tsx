@@ -35,7 +35,7 @@ function AccessRegister({data,execute,busy}:Props){
 export function IncomingInvites({data,execute,busy,open}:{data:TeamData;execute:TeamCommand;busy:boolean;open:(p:Record<string,string>)=>void}){
   return <>{data.invites.map(g=><section className="sh-paper sh-incoming" key={g.id}><small>Входящее приглашение · {g.workspace}</small>
     <h2>{g.name}</h2><p>{grantLabel(g)} · {roleName(g.level,!!g.task_id)}</p>
-    <small>{g.task_id?'Откроется только эта задача и её обсуждение.':g.item_id?'Откроются текущие и будущие задачи с этим значением.':'Откроются вложенные карточки и их задачи.'}</small>
+    <small>{g.task_id?'Откроется задача с обсуждением. В спринте будут доступны и его подзадачи.':g.item_id?'Откроются текущие и будущие задачи с этим значением.':'Откроются вложенные карточки и их задачи.'}</small>
     <div className="sh-actions"><button className="tw-primary" disabled={busy} onClick={async()=>{if(await execute({action:'respond',grant:g.id,revision:g.revision,accept:true},'Приглашение принято.'))open({...grantQuery(g),from:'access'})}}>Принять приглашение</button>
       <button disabled={busy} onClick={()=>void execute({action:'respond',grant:g.id,revision:g.revision,accept:false},'Приглашение отклонено.')}>Отклонить</button></div></section>)}</>
 }

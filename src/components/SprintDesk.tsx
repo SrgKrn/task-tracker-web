@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {useTaskAccess} from '../lib/nativeTasks'
 import { useLocation } from 'react-router-dom'
 import { formatDueDate } from '../lib/period'
 import { matchesSubtask, UNASSIGNED } from '../lib/subtaskView'
@@ -32,6 +33,7 @@ function Clock({ startedAt }: { startedAt: string }) {
 }
 
 export function SprintDesk({ parent, subtasks, fact, scope }: { parent: Task; subtasks: Task[]; fact: number; scope: string }) {
+  const {grant,addChild,manageBlocks}=useTaskAccess(parent.id)
   const { activeTimer, isDone, rowProps } = useSubtaskActions()
   const entry = parent.id + ':' + useLocation().key
   const previous = lastVisit?.entry === entry ? lastVisit : undefined
@@ -57,7 +59,7 @@ export function SprintDesk({ parent, subtasks, fact, scope }: { parent: Task; su
     && (filter === 'dated' ? dated(task) : filter === 'done' ? isDone(task) : true))
   const visibleIds = new Set(visible.map(task => task.id))
   const isPlain = !grouped || !!query.trim() || !store.definitions.length
-  const sortable = isPlain && !grouped && !query.trim() && filter === 'all' && visible.length > 1
+  const sortable = !grant && isPlain && !grouped && !query.trim() && filter === 'all' && visible.length > 1
   useDragSort(plainRows, { enabled: sortable, onDrop: (from, to) => move(subtasks, from, to) })
 
   function edit(changes: Partial<DeskView>) {
@@ -100,7 +102,7 @@ export function SprintDesk({ parent, subtasks, fact, scope }: { parent: Task; su
     })
   }
   function startDraft(blockKey?: string) {
-    setNewTaskBlock(blockKey ?? (store.custom && store.definitions.length === 1 ? store.definitions[0].key : ''))
+    setNewTaskBlock(blockKey ?? (manageBlocks && store.custom && store.definitions.length === 1 ? store.definitions[0].key : ''))
     setDraft('')
   }
   function row(task: Task) {
@@ -132,9 +134,9 @@ export function SprintDesk({ parent, subtasks, fact, scope }: { parent: Task; su
             }}/></label>
           {query && <button type="button" className="hit-44" aria-label="Очистить поиск по подзадачам"
             onClick={() => { edit({ query: '' }); search.current?.focus() }}><Close size={15}/></button>}
-          <NewBlockButton onClick={() => setEditor('new')}/>
-          <button type="button" className="sub-desk-add" aria-label="Добавить подзадачу" aria-expanded={draft !== null}
-            onClick={() => draft === null ? startDraft() : setDraft(null)}><Plus size={16}/><span>Подзадача</span></button>
+          {manageBlocks && <NewBlockButton onClick={() => setEditor('new')}/>}
+          {addChild && <button type="button" className="sub-desk-add" aria-label="Добавить подзадачу" aria-expanded={draft !== null}
+            onClick={() => draft === null ? startDraft() : setDraft(null)}><Plus size={16}/><span>Подзадача</span></button>}
         </div>
         <div className="sub-desk-filter">
           {filters.map(([id, label, count]) => <button key={id} type="button" aria-pressed={filter === id}
@@ -155,7 +157,7 @@ export function SprintDesk({ parent, subtasks, fact, scope }: { parent: Task; su
           onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setDraft(null) } }} className="h-11 min-w-0 flex-1 bg-transparent"/>
         <button type="submit" className="h-11 text-sm text-accent-text" disabled={!draft.trim() || busy}>Добавить</button>
         <button type="button" className="hit-44" aria-label="Отменить ввод" onClick={() => setDraft(null)}><Close size={15}/></button>
-        </div><TaskBlockSelect store={store} value={newTaskBlock} onChange={setNewTaskBlock}/>
+        </div>{manageBlocks && <TaskBlockSelect store={store} value={newTaskBlock} onChange={setNewTaskBlock}/>}
       </form>}
       <div className="sub-columns" aria-hidden="true"><span>Подзадача</span><span>Срок</span><span>Факт / план</span><Check size={12}/></div>
       <div ref={area}>
@@ -175,10 +177,10 @@ export function SprintDesk({ parent, subtasks, fact, scope }: { parent: Task; su
               {open ? <ChevronDown size={16}/> : <ChevronRight size={16}/>}
               {block.title}<small>{rows.filter(isDone).length} / {rows.length}</small>
             </button>
-              {block.key !== UNASSIGNED && <EditBlockButton title={block.title} onClick={() => setEditor(block.key)}/>}
+              {manageBlocks && block.key !== UNASSIGNED && <EditBlockButton title={block.title} onClick={() => setEditor(block.key)}/>}
             </div>
             {open && rows.map(row)}
-            {open && !rows.length && <button type="button" className="sub-empty-add" onClick={() => startDraft(block.key)}>
+            {manageBlocks && open && !rows.length && <button type="button" className="sub-empty-add" onClick={() => startDraft(block.key)}>
               <Plus size={14}/>Добавить первую подзадачу
             </button>}
           </div>

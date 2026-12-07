@@ -94,11 +94,11 @@ function TaskPeopleForm({data,task,members}:{data:TeamData;task:TeamTask;members
 
 export function SharingBlock({data,task}:{data:TeamData;task:TeamTask}){
   const assigned=data.people.find(p=>p.id===task.assignee_id)?.label
-  const path=task.access===5?ancestry(data.nodes,task.node_id):[]
+  const path=ancestry(data.nodes,task.node_id)
   return <section className="grid gap-2" aria-label="Совместная работа с задачей">
     <SectionTitle>Совместная работа</SectionTitle>
     {!!path.length&&<nav aria-label="Задача в структуре проекта" className="flex flex-wrap items-center gap-x-1 text-sm text-text-secondary">
-      {path.map((n,i)=><span key={n.id}>{i>0&&' › '}<Link to={'/tasks?section='+n.id} className="text-accent-text hover:underline">{n.name}</Link></span>)}</nav>}
+      {path.map((n,i)=><span key={n.id}>{i>0&&' › '}{n.access>0 ? <Link to={'/tasks?section='+n.id} className="text-accent-text hover:underline">{n.name}</Link> : n.name}</span>)}</nav>}
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-surface px-3 py-2">
       <div className="min-w-0"><span className="block text-xs text-text-secondary">Ответственный</span><span className="text-base text-text">{assigned??'Без ответственного'}</span></div>
       <div className="flex flex-wrap gap-2"><TaskPeople data={data} task={task}/>{task.access===5&&<InviteControl by="Task" id={task.id}/>}</div>

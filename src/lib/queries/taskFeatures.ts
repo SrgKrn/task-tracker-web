@@ -1,4 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMemo } from 'react'
+import { sharedCommand, useNativeTasks } from '../nativeTasks'
 import { supabase } from '../supabaseClient'
 import { describeError, useToast } from '../Toast'
 import type { FieldValue, KpiResult, KpiValue, Metric, TaskFeatures, TaskField } from '../taskFeatures'
@@ -26,7 +28,14 @@ export async function fetchTaskFeatures(workspace: string, task?: string): Promi
   return {fields,metrics,values,results}
 }
 export function useTaskFeatures(workspace?: string, task?: string) {
-  return useQuery({queryKey:['task_features',workspace,task], enabled:!!workspace, queryFn:()=>fetchTaskFeatures(workspace!,task)})
+  const {byId,catalog} = useNativeTasks()
+  const shared = !!task && byId.has(task)
+  const query = useQuery({queryKey:['task_features',workspace,task], enabled:!!workspace && !shared, queryFn:()=>fetchTaskFeatures(workspace!,task)})
+  const data = useMemo(() => shared ? {
+    fields:catalog.fields.filter(f=>f.workspace_id===workspace), metrics:catalog.metrics.filter(m=>m.workspace_id===workspace),
+    values:catalog.values.filter(v=>v.task_id===task), results:catalog.results.filter(v=>v.task_id===task),
+  } : undefined, [shared,catalog,workspace,task])
+  return shared ? {...query,data,isLoading:false,isError:false} : query
 }
 type Action =
   | {type:'field'; definition:TaskField}
@@ -36,9 +45,18 @@ type Action =
 export function useSaveFeature(workspace: string, metricScope?: string) {
   const qc = useQueryClient()
   const toast = useToast()
+  const {permissions} = useNativeTasks()
   return useMutation({
     scope: metricScope ? {id: 'task-kpi:' + metricScope} : undefined,
     mutationFn: async (action: Action) => {
+      if (action.type==='value' && permissions.has(action.task)) {
+        await sharedCommand({action:'native-field',task:action.task,field:action.field,value:action.value})
+        return
+      }
+      if (action.type==='result' && permissions.has(action.task)) {
+        await sharedCommand({action:'native-kpi',task:action.task,metric:action.metric,fields:action.result})
+        return
+      }
       let result
       switch (action.type) {
         case 'field':
@@ -58,7 +76,8 @@ export function useSaveFeature(workspace: string, metricScope?: string) {
         throw result.error
       }
     },
-    onSuccess: async () => {
+    onSuccess: async (_,action) => {
+      if ('task' in action && permissions.has(action.task)) await qc.invalidateQueries({queryKey:['team-overview']})
       await Promise.all([qc.invalidateQueries({queryKey:['task_features',workspace]}),qc.invalidateQueries({queryKey:['report_raw',workspace]})])
     },
     onError: (e:unknown) => toast.showError(describeError(e)),

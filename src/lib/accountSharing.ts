@@ -24,7 +24,7 @@ export function useSharingSync(){
     // Правка коллеги обновляет также обычный список и карточку владельца.
     const versions=data.tasks.filter(t=>t.access===5).map(t=>t.id+':'+t.version).join('|')
     if(previous.current?.actor===data.me.id&&previous.current.versions!==versions){
-      void qc.invalidateQueries({queryKey:['tasks']})
+      for(const key of ['tasks','workflow','task_features','time_entries','attachments']) void qc.invalidateQueries({queryKey:[key]})
     }
     previous.current={actor:data.me.id,versions}
   },[data,qc])

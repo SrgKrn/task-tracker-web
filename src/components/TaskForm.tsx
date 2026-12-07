@@ -35,6 +35,9 @@ export interface TaskFormValues {
 }
 
 interface TaskFormProps {
+  workspaceId?: string
+  shared?: boolean
+  readOnly?: boolean
   extraRows?: React.ReactNode
   initial: TaskFormValues
   statuses: Status[]
@@ -68,7 +71,7 @@ export function TaskForm({
   onFieldChange,
   hideStage = false,
   hideDue = false,
-  extraRows,
+  extraRows, workspaceId, shared = false, readOnly = false,
 }: TaskFormProps) {
   const [draft, setValues] = useState<TaskFormValues>(initial)
   const values = onFieldChange ? initial : draft
@@ -79,12 +82,13 @@ export function TaskForm({
 
   const { showError } = useToast()
   const onError = (error: unknown) => showError(describeError(error))
-  const model = useGroupModel()
+  const model = useGroupModel(workspaceId)
   // ставка — только в пространстве «Работа с клиентами»
   const clientWork = useClientWork()
   const createStatus = useCreateStatus()
 
   function set<K extends keyof TaskFormValues>(key: K, value: TaskFormValues[K]) {
+    if (readOnly) return
     if (onFieldChange) {
       if (JSON.stringify(value) === JSON.stringify(initial[key])) return
       // обязательную группу нельзя оставить пустой — и сохранять такое незачем
@@ -132,7 +136,7 @@ export function TaskForm({
       return st ? `var(--status-${stageTone(st, statuses)})` : null
     }
     // ставка — только у спринта: подзадачи считаются по ставке спринта
-    const showRate = !sprints && clientWork
+    const showRate = !shared && !sprints && clientWork
     const inherited = !showRate ? null : itemRate(values.item_ids, model.items, model.groups.map((g) => g.id))
     const ownRate = values.hourly_rate != null && Number(values.hourly_rate) > 0
     const rateText = ownRate
@@ -175,6 +179,7 @@ export function TaskForm({
         )}
         <button
           type="button"
+          disabled={readOnly}
           onClick={() => setEditingPlan(true)}
           className="flex min-h-12 w-full items-center gap-3 px-3 text-left text-base active:bg-surface-sunken"
         >
@@ -202,7 +207,7 @@ export function TaskForm({
         {showMore && (
         <div className="flex items-center gap-3 px-3">
           <span className="shrink-0 text-base text-text-secondary">Начало</span>
-          <DatePicker row className="flex-1" value={values.start_date} onChange={(v) => set('start_date', v)} ariaLabel="Начало" />
+          {readOnly ? <span className="ml-auto py-3">{values.start_date ?? "Не задано"}</span> : <DatePicker row className="flex-1" value={values.start_date} onChange={(v) => set('start_date', v)} ariaLabel="Начало" />}
         </div>
         )}
         {!hideDue && (
@@ -211,7 +216,8 @@ export function TaskForm({
           <DatePicker row className="flex-1" value={values.end_date} onChange={(v) => set('end_date', v)} ariaLabel="Срок" />
         </div>
         )}
-        {sprints ? (
+        {shared ? (sprints ? sprints.filter(s=>s.id===values.parent_id).map(s=><div key={s.id} className="flex min-h-12 items-center justify-between gap-3 px-3"><span className="text-text-secondary">Спринт</span>{s.name}</div>)
+          : model.valuesOf(values).map(({group,item})=><div key={group.id} className="flex min-h-12 items-center justify-between gap-3 px-3"><span className="text-text-secondary">{group.item_name}</span>{item.name}</div>)) : sprints ? (
           <PickerField
             row
             label="Спринт"
@@ -230,7 +236,7 @@ export function TaskForm({
             <span className="text-base text-text">Ежедневная</span>
             <span className="text-sm text-text-secondary">Всегда в списке дня</span>
           </span>
-          <Switch on={values.is_daily} onChange={(v) => set('is_daily', v)} ariaLabel="Ежедневная — всегда в списке дня" />
+          <Switch disabled={readOnly} on={values.is_daily} onChange={(v) => set('is_daily', v)} ariaLabel="Ежедневная — всегда в списке дня" />
         </div>
         )}
         {!showMore && hiddenRows.length > 0 && (

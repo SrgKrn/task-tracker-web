@@ -1,4 +1,4 @@
-import { useStatuses } from '../lib/queries/statuses'
+import { useTaskStatuses } from '../lib/queries/statuses'
 import { useUpdateTask } from '../lib/queries/tasks'
 import { useActiveTimer, useStopTimer } from '../lib/queries/timer'
 import { describeError, useToast } from '../lib/Toast'
@@ -11,7 +11,7 @@ import type { Task } from '../lib/types'
  * в уведомлении — «Вернуть» с прежним этапом.
  */
 export function useToggleDone() {
-  const { data: statuses = [] } = useStatuses()
+  const { data: statuses = [] } = useTaskStatuses()
   const update = useUpdateTask()
   const { data: activeTimer } = useActiveTimer()
   const stopTimer = useStopTimer()
@@ -19,10 +19,9 @@ export function useToggleDone() {
   const onError = (e: unknown) => showError(describeError(e))
 
   const sorted = [...statuses].sort((a, b) => a.sort_order - b.sort_order)
-  const finalStatus = sorted.find((s) => s.is_final)
-  const openStatus = sorted.find((s) => !s.is_final)
-
   return (task: Task) => {
+    const finalStatus = sorted.find(s=>s.workspace_id===task.workspace_id && s.is_final)
+    const openStatus = sorted.find(s=>s.workspace_id===task.workspace_id && !s.is_final)
     const current = statuses.find((s) => s.id === task.status_id)
     const done = !!current?.is_final
     const target = done ? (openStatus?.id ?? null) : finalStatus?.id

@@ -1,3 +1,4 @@
+import {useTaskAccess} from '../lib/nativeTasks'
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ChevronLeft, ChevronRight } from './Icon'
@@ -206,10 +207,11 @@ function CalendarChip({
   onDragEnd: () => void
 }) {
   const navigate = useNavigate()
+  const {editable}=useTaskAccess(task.id)
   return (
     <button
       type="button"
-      draggable
+      draggable={editable}
       onDragStart={(e) => {
         e.dataTransfer.setData(TASK_DRAG_TYPE, task.id)
         e.dataTransfer.effectAllowed = 'move'

@@ -1,10 +1,11 @@
+import {visibleHeads} from '../lib/nativeTasks'
 import { useMemo } from 'react'
 import { isInDay } from '../lib/dayPlan'
 import { useGroupModel } from '../lib/groups'
 import { todayStr } from '../lib/period'
 import { usePref } from '../lib/prefs'
 import { useTimeEntriesInRange } from '../lib/queries/dashboard'
-import { useStatuses } from '../lib/queries/statuses'
+import { useTaskStatuses } from '../lib/queries/statuses'
 import { useTasks } from '../lib/queries/tasks'
 import { useActiveTimer } from '../lib/queries/timer'
 import {
@@ -27,9 +28,9 @@ const NO_ORDER = { keys: [] as string[] }
  */
 export function useTaskFolders() {
   const workspaceId = useActiveWorkspaceId()
-  const { data: tasks = [] } = useTasks()
-  const model = useGroupModel()
-  const { data: statuses = [], isSuccess: statusesReady } = useStatuses()
+  const { data: tasks = [] } = useTasks(true)
+  const model = useGroupModel('all')
+  const { data: statuses = [], isSuccess: statusesReady } = useTaskStatuses()
   const { data: activeTimer } = useActiveTimer()
   const today = todayStr()
   const [stored, setSettings] = usePref<FolderSettings>(`semternity.taskFolders.${workspaceId}`, DEFAULT_FOLDERS)
@@ -41,7 +42,7 @@ export function useTaskFolders() {
   const { data: todayEntries = [] } = useTimeEntriesInRange(today, today)
   const trackedToday = useMemo(() => new Set(todayEntries.map((e) => e.task_id)), [todayEntries])
   const childrenOf = useMemo(() => childrenByParent(tasks, false), [tasks])
-  const heads = useMemo(() => tasks.filter((t) => !t.parent_id), [tasks])
+  const heads = useMemo(() => visibleHeads(tasks), [tasks])
   const finalIds = useMemo(() => new Set(statuses.filter((s) => s.is_final).map((s) => s.id)), [statuses])
   const isDone = useMemo(() => (t: Task) => !!t.status_id && finalIds.has(t.status_id), [finalIds])
 

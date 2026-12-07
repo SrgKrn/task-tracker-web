@@ -1,3 +1,5 @@
+import {useAuth} from '../AuthContext'
+import {useNativeTasks} from '../nativeTasks'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../supabaseClient'
 import type { Attachment } from '../types'
@@ -15,11 +17,14 @@ export type AttachmentWithUrl = Attachment & { url: string | null }
  */
 export function useAttachments(scope: { itemId?: string; taskIds?: string[] }) {
   const taskIds = scope.taskIds ?? []
+  const {collaborative}=useNativeTasks()
+  const shared=taskIds.some(id=>collaborative.has(id))
   const key = scope.itemId
     ? ['attachments', 'item', scope.itemId, taskIds.length]
     : ['attachments', 'tasks', ...taskIds]
   return useQuery({
     queryKey: key,
+    refetchInterval:shared ? 15000 : false,
     enabled: !!scope.itemId || taskIds.length > 0,
     staleTime: (LINK_TTL_SECONDS - 10 * 60) * 1000,
     queryFn: async (): Promise<AttachmentWithUrl[]> => {
@@ -34,11 +39,11 @@ export function useAttachments(scope: { itemId?: string; taskIds?: string[] }) {
       }
       const { data, error } = await q
       if (error) throw error
-      const files = (data ?? []) as Attachment[]
+      const files = ((data ?? []) as Attachment[]).map(f=>({...f,url:f.url && /^https?:\/\//i.test(f.url) ? f.url : null}))
       // у файлов из Google Диска ссылка своя — подписывать нужно только загруженные
       const paths = files.map((f) => f.path).filter((p): p is string => !!p)
       if (paths.length === 0) return files
-      const { data: signed, error: signError } = await supabase.storage.from(BUCKET).createSignedUrls(paths, LINK_TTL_SECONDS)
+      const { data: signed, error: signError } = await supabase.storage.from(BUCKET).createSignedUrls(paths, shared ? 120 : LINK_TTL_SECONDS)
       if (signError) throw signError
       const urlByPath = new Map((signed ?? []).map((s) => [s.path, s.signedUrl]))
       return files.map((f) => (f.path ? { ...f, url: urlByPath.get(f.path) ?? null } : f))
@@ -164,11 +169,12 @@ export function useAddDriveFiles() {
 
 /** Сколько места заняли свои файлы в хранилище (ссылки на Диск не считаются) — для лимита тарифа. */
 export function useStorageUsed() {
+  const actor=useAuth().session?.user.id
   return useQuery({
-    queryKey: ['storage_used'],
+    queryKey: ['storage_used',actor], enabled:!!actor,
     staleTime: 60_000,
     queryFn: async () => {
-      const { data, error } = await supabase.from('attachments').select('size').not('path', 'is', null)
+      const { data, error } = await supabase.from('attachments').select('size').eq('user_id',actor!).not('path', 'is', null)
       if (error) throw error
       return ((data ?? []) as { size: number | null }[]).reduce((sum, r) => sum + Number(r.size ?? 0), 0)
     },

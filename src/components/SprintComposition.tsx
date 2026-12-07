@@ -9,8 +9,8 @@ interface SprintCompositionProps {
   subtasks: Task[]
   scope?: string
   statuses: Status[]
-  onApplyStatus: (statusId: string) => void
-  onNextSprint: () => void
+  onApplyStatus?: (statusId: string) => void
+  onNextSprint?: () => void
   onOpenDesk?: () => void
 }
 
@@ -39,7 +39,7 @@ export function SprintComposition({ task, subtasks, scope, statuses, onApplyStat
 
       {/* процент — то, чем отчитываются перед клиентом, поэтому сам он не меняется:
           приложение только замечает расхождение и предлагает */}
-      {suggestion && (
+      {suggestion && onApplyStatus && (
         <div
           className="flex items-center gap-3 rounded-sm py-1.5 pr-1.5 pl-3"
           style={{ background: 'var(--success-soft)', border: '1px solid var(--success-line)' }}
@@ -64,7 +64,7 @@ export function SprintComposition({ task, subtasks, scope, statuses, onApplyStat
             Открыть состав спринта <ArrowRight size={15}/>
           </button>}
 
-      <button
+      {onNextSprint && <button
         type="button"
         onClick={onNextSprint}
         className="-mb-1 flex min-h-11 items-center justify-between gap-2 self-stretch rounded-sm px-3 text-left text-sm text-text-secondary"
@@ -72,7 +72,7 @@ export function SprintComposition({ task, subtasks, scope, statuses, onApplyStat
       >
         <span>Новый период</span>
         <ArrowRight size={15} />
-      </button>
+      </button>}
     </div>
   )
 }

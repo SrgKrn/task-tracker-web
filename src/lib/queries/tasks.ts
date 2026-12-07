@@ -1,3 +1,5 @@
+import { useMemo } from 'react'
+import { sharedCommand, useNativeTasks } from '../nativeTasks'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../supabaseClient'
 import { activeWorkspaceId } from '../workspace'
@@ -5,8 +7,9 @@ import type { Task } from '../types'
 import type { OrderPatch } from '../dragSort'
 import { removeTaskFiles } from './attachments'
 
-export function useTasks() {
-  return useQuery({
+export function useTasks(includeShared = false) {
+  const {catalog} = useNativeTasks()
+  const personal = useQuery({
     queryKey: ['tasks'],
     queryFn: async () => {
       // только активное пространство; карточка по id (useTask) открывает задачу из любого
@@ -19,13 +22,16 @@ export function useTasks() {
       return data as Task[]
     },
   })
+  const data = useMemo(()=>includeShared && catalog.tasks.length ? [...(personal.data??[]), ...catalog.tasks] : personal.data, [personal.data,catalog.tasks,includeShared])
+  return {...personal,data}
 }
 
 export function useTask(id: string | undefined) {
   const qc = useQueryClient()
-  return useQuery({
+  const shared = useNativeTasks().byId.get(id??'')
+  const personal = useQuery({
     queryKey: ['tasks', id],
-    enabled: !!id,
+    enabled: !!id && !shared,
     // задача уже есть в загруженном списке — показываем её сразу: плашка учёта и карточка
     // не ждут отдельного запроса, а без сети не остаются пустыми
     placeholderData: () => qc.getQueryData<Task[]>(['tasks'])?.find((t) => t.id === id),
@@ -37,6 +43,7 @@ export function useTask(id: string | undefined) {
       return (data as Task | null) ?? null
     },
   })
+  return shared ? {...personal,data:shared,isFetched:true,isLoading:false} : personal
 }
 
 export interface NewTaskInput {
@@ -63,16 +70,23 @@ export interface NewTaskInput {
 }
 
 export function useCreateTask() {
+  const {permissions} = useNativeTasks()
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async (input: NewTaskInput) => {
+      if (input.parent_id && permissions.has(input.parent_id)) {
+        return (await sharedCommand<{task:Task}>({action:'native-child', task:input.parent_id, name:input.name})).task
+      }
       // головная задача — в активное пространство; подзадача — в пространство спринта (база)
       const row = input.parent_id ? input : { ...input, workspace_id: activeWorkspaceId() }
       const { data, error } = await supabase.from('tasks').insert(row).select().single()
       if (error) throw error
       return data as Task
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['tasks'] }),
+    onSuccess: async (_task,input) => {
+      await qc.invalidateQueries({queryKey:['tasks']})
+      if(input.parent_id && permissions.has(input.parent_id)) await qc.invalidateQueries({queryKey:['team-overview']})
+    },
   })
 }
 
@@ -102,9 +116,12 @@ export type TaskFieldsInput = Partial<
 >
 
 export function useUpdateTask() {
+  const {permissions}=useNativeTasks()
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async ({ id, fields }: { id: string; fields: TaskFieldsInput }) => {
+      const grant=permissions.get(id)
+      if(grant) { await sharedCommand({action:'native-update',task:id,version:grant.version,fields}); return }
       const { error } = await supabase.from('tasks').update(fields).eq('id', id)
       if (error) throw error
     },
@@ -125,6 +142,7 @@ export function useUpdateTask() {
     onSettled: (_data, _error, variables) => {
       qc.invalidateQueries({ queryKey: ['tasks'] })
       qc.invalidateQueries({ queryKey: ['tasks', variables.id] })
+      if(permissions.has(variables.id)) void qc.invalidateQueries({queryKey:['team-overview']})
       // смена статуса пишет событие триггером — сводка должна пересчитать «задач закрыто»
       qc.invalidateQueries({ queryKey: ['task_status_events_closed'] })
     },
@@ -136,10 +154,16 @@ export function useUpdateTask() {
  * восстанавливает каждой её прежнее. Список меняется сразу, отказ возвращает прежнее.
  */
 export function useBulkUpdateTasks() {
+  const {permissions}=useNativeTasks()
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async (changes: { id: string; fields: TaskFieldsInput }[]) => {
-      const results = await Promise.all(changes.map(({ id, fields }) => supabase.from('tasks').update(fields).eq('id', id)))
+      const results = await Promise.all(changes.map(async ({id,fields}) => {
+        const grant=permissions.get(id)
+        if(!grant) return supabase.from('tasks').update(fields).eq('id',id)
+        await sharedCommand({action:'native-update',task:id,version:grant.version,fields})
+        return {error:null}
+      }))
       const failed = results.find((r) => r.error)
       if (failed?.error) throw failed.error
     },
@@ -153,7 +177,8 @@ export function useBulkUpdateTasks() {
     onError: (_e, _v, snapshot) => {
       if (snapshot?.list) qc.setQueryData(['tasks'], snapshot.list)
     },
-    onSettled: () => {
+    onSettled: (_data,_error,changes) => {
+      if(changes.some(c=>permissions.has(c.id))) void qc.invalidateQueries({queryKey:['team-overview']})
       qc.invalidateQueries({ queryKey: ['tasks'] })
       qc.invalidateQueries({ queryKey: ['task_status_events_closed'] })
     },

@@ -1,3 +1,4 @@
+import {useAuth} from '../lib/AuthContext'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { usePopoverMode } from './Popover'
@@ -44,6 +45,7 @@ interface AttachmentsBlockProps {
    * Компьютер (0.65): файлы можно бросить на всю карточку (ближайший .task-detail-pane),
    * а снимок экрана — вставить через Ctrl+V, пока карточка открыта.
    */
+  readOnly?: boolean
   catchFiles?: boolean
 }
 
@@ -71,8 +73,9 @@ export function AttachmentsBlock({
   title = 'Файлы',
   emptyText,
   driveFolderId,
-  catchFiles = false,
+  catchFiles = false, readOnly=false,
 }: AttachmentsBlockProps) {
+  const {session}=useAuth()
   const scope = taskId ? { taskIds: taskIds?.length ? taskIds : [taskId] } : { itemId, taskIds }
   const { data: files = [], isLoading } = useAttachments(scope)
   const upload = useUploadAttachments()
@@ -87,7 +90,7 @@ export function AttachmentsBlock({
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const [deleting, setDeleting] = useState<AttachmentWithUrl | null>(null)
   const desktop = usePopoverMode()
-  const catching = catchFiles && desktop
+  const catching = !readOnly && catchFiles && desktop
   const rootRef = useRef<HTMLDivElement>(null)
   /** куда бросают файлы: рамка поверх карточки, пока их держат над ней */
   const [dropRect, setDropRect] = useState<DOMRect | null>(null)
@@ -220,7 +223,7 @@ export function AttachmentsBlock({
           // заголовок — у раздела карточки (0.67); здесь только сколько файлов
           <span className="tabular text-xs text-text-secondary">{files.length > 0 ? files.length : ''}</span>
         )}
-        <span className="flex items-center gap-3">
+        {!readOnly && <span className="flex items-center gap-3">
           {driveReady && (
             <button
               type="button"
@@ -241,7 +244,7 @@ export function AttachmentsBlock({
           <Plus size={14} />
           {progress ? `Загружаем ${progress.done + 1 > progress.total ? progress.total : progress.done + 1} из ${progress.total}…` : 'Добавить'}
         </button>
-        </span>
+        </span>}
         <input
           ref={inputRef}
           type="file"
@@ -288,20 +291,19 @@ export function AttachmentsBlock({
                   {taskNames && !f.task_id ? ' · база знаний' : ''}
                 </span>
               </a>
-              <button
+              {!readOnly && f.user_id===session?.user.id && <button
                 type="button"
                 onClick={() => setDeleting(f)}
                 aria-label={`Удалить «${f.name}»`}
                 className="flex h-10 w-10 shrink-0 items-center justify-center text-text-secondary"
               >
                 <Close size={15} />
-              </button>
+              </button>}
             </div>
           ))}
         </div>
       ) : (
-        !isLoading && (
-          <button
+        !isLoading && (readOnly ? <p className="text-sm text-text-secondary">Пока нет файлов</p> : <button
             type="button"
             onClick={() => inputRef.current?.click()}
             className="flex min-h-12 items-center gap-2.5 rounded-sm px-3 text-left text-sm leading-[1.45] text-text-secondary"

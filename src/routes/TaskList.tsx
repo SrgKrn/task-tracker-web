@@ -2,7 +2,8 @@ import { Filters,Limits,StageLoad } from '../components/ReviewTools'
 import { useWorkflowState } from '../lib/workflowState'
 import { blockFeatureKey } from '../lib/subtaskView'
 import { ProfileButton } from '../components/Avatar'
-import {SharedInboxPreview} from '../components/SharedTaskFolders'
+import {canEditTask,useNativeTasks,visibleHeads} from '../lib/nativeTasks'
+import type {SharedListing} from '../lib/accountSharing'
 import {useAccountSharing} from '../lib/accountSharing'
 import { useTip } from '../lib/tips'
 import { WorkspaceTag } from '../components/Workspaces'
@@ -23,7 +24,7 @@ import { formatDueDate, overlapsPeriod, todayStr } from '../lib/period'
 import { PriorityBadge } from '../components/Priority'
 import { usePriorityMethod } from '../lib/queries/userSettings'
 import { setGroupValue, useGroupModel } from '../lib/groups'
-import { useStatuses } from '../lib/queries/statuses'
+import { useTaskStatuses } from '../lib/queries/statuses'
 import {
   useBulkUpdateTasks,
   useCreateNextSprint,
@@ -71,7 +72,8 @@ interface ListView {
 }
 const DEFAULT_VIEW: ListView = { sections: 'stage', collapsed: {}, showDone: true }
 
-export function TaskList() {
+export function TaskList({listing}:{listing?:SharedListing}) {
+  const native=useNativeTasks()
   const workflow = useWorkflowState()
   const sharing=useAccountSharing()
   const sharedCounts=useMemo(()=>{
@@ -79,10 +81,16 @@ export function TaskList() {
     for(const member of sharing.data?.taskMembers??[])counts.set(member.task_id,(counts.get(member.task_id)??0)+1)
     return counts
   },[sharing.data])
-  const hasIncoming=sharing.data?.grants.some(g=>g.person_id===sharing.data?.me.id&&g.accepted)
-  const { data: tasks = [], isLoading } = useTasks()
-  const model = useGroupModel()
-  const { data: statuses = [] } = useStatuses()
+  const {data:allTasks, isLoading:loadingPersonal} = useTasks(true)
+  const isLoading=loadingPersonal || (!allTasks?.length && sharing.isPending)
+  const tasks=useMemo(()=>{
+    if(!listing) return allTasks??[]
+    const ids=new Set(listing.tasks.map(t=>t.id))
+    return (allTasks??[]).filter(t=>ids.has(t.id))
+  },[allTasks,listing])
+  const personalModel=useGroupModel()
+  const model = useGroupModel('all')
+  const {data:statuses} = useTaskStatuses()
   const { data: activeTimer } = useActiveTimer()
   const startTimer = useStartTimer()
   const stopTimer = useStopTimer()
@@ -159,9 +167,9 @@ export function TaskList() {
 
   // в списке только головные задачи; подзадачи живут в раскрывающемся составе спринта
   const childrenOf = useMemo(() => childrenByParent(tasks, sort === 'manual'), [tasks, sort])
-  const heads = useMemo(() => tasks.filter((t) => !t.parent_id), [tasks])
+  const heads = useMemo(() => visibleHeads(tasks), [tasks])
 
-  const folder = folders.find((f) => f.key === folderKey) ?? null
+  const folder = listing ? null : folders.find(f=>f.key===folderKey) ?? null
 
   const query = search.trim().toLowerCase()
   /** запрос в названии или описании задачи (описание — с 0.67) */
@@ -286,13 +294,13 @@ export function TaskList() {
       else if (folders[index - 1]) setFolderKey(folders[index - 1].key)
     },
   })
-  const pickedTasks = sorted.filter((t) => selection.picked.has(t.id))
+  const pickedTasks = sorted.filter((t) => selection.picked.has(t.id) && !native.permissions.has(t.id))
   // выделение сняли — открытое меню панели закрываем, чтобы не всплыло само при следующем
   if (bulkPanel && selection.picked.size === 0) setBulkPanel(null)
 
   const tasksOf = (ids: string[]) => {
     const set = new Set(ids)
-    return sorted.filter((t) => set.has(t.id))
+    return sorted.filter((t) => set.has(t.id) && !native.permissions.has(t.id))
   }
   /** правка нескольких: у каждой — свои поля; «Вернуть» возвращает каждой её прежнее */
   const applyBulk = (
@@ -325,7 +333,7 @@ export function TaskList() {
   const stopIfClosed = (closing: boolean) => (changed: Task[]) => {
     if (closing && activeTimer && changed.some((t) => t.id === activeTimer.task_id)) stopTimer.mutate(undefined, { onError })
   }
-  const orderedStatuses = [...statuses].sort((a, b) => a.sort_order - b.sort_order)
+  const orderedStatuses = statuses.filter(s=>s.workspace_id===workspaceId).sort((a, b) => a.sort_order - b.sort_order)
   const bulkStage = (list: Task[], statusId: string | null) => {
     const stage = statusId ? statusById.get(statusId) : undefined
     const label = stage?.label ?? 'без этапа'
@@ -497,10 +505,9 @@ export function TaskList() {
         <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-2 px-5 pt-3.5 pb-2">
           <div className="flex min-w-0 flex-1 basis-56 flex-col gap-0.5">
             <WorkspaceTag className="mb-1 self-start" />
-            <h1 className="truncate text-2xl font-semibold tracking-[-0.02em] text-text">{table && folder ? folder.name : 'Задачи'}</h1>
+            <h1 className="truncate text-2xl font-semibold tracking-[-0.02em] text-text">{listing?.name ?? (table && folder ? folder.name : 'Задачи')}</h1>
             <Overline>
-              {hasIncoming&&!folder?<>{activeHeads.length} личных в работе · {sharing.data?.tasks.filter(t=>t.access<5&&!t.done).length} общих в работе</>:
-                <>{plural(activeHeads.length, ACTIVE_TASKS)} · <FactSum tasks={activeHeads} childrenOf={childrenOf} activeTimer={activeTimer} plan={totalPlan} /></>}
+              {plural(activeHeads.length, ACTIVE_TASKS)} · <FactSum tasks={activeHeads} childrenOf={childrenOf} activeTimer={activeTimer} plan={totalPlan} />
             </Overline>
           </div>
           {/* вид — у заголовка, а не в строке поиска: в узком списке поиску нужно место (0.64) */}
@@ -586,7 +593,6 @@ export function TaskList() {
         </div>
       )}
 
-      {sharing.data&&!folder&&!filtersActive&&<SharedInboxPreview data={sharing.data} search={search}/>}
       {suggestGroups && (
         <div className="px-5 pb-2.5">
           <Link
@@ -622,7 +628,7 @@ export function TaskList() {
             isDone={isDone}
             activeTimer={activeTimer}
             openId={openId}
-            onMoveDue={(task, date) => bulkDue([task], date)}
+            onMoveDue={(task, date) => canEditTask(native.permissions.get(task.id),native.actor) && bulkDue([task], date)}
           />
         </div>
       )}
@@ -692,8 +698,12 @@ export function TaskList() {
                     <SortableGroup
                       enabled={section.items.length > 1 || crossDrop}
                       handleOnly={table}
-                      onDrop={(from, to) => moveTask(section.items, from, to)}
-                      onDropOutside={crossDrop ? (from, zone) => moveToSection(section.items[from], zone) : undefined}
+                      onDrop={(from,to) => {
+                        const source=section.items[from], target=section.items[to]
+                        const personal=section.items.filter(t=>!native.permissions.has(t.id))
+                        if(personal.includes(source) && personal.includes(target))moveTask(personal,personal.indexOf(source),personal.indexOf(target))
+                      }}
+                      onDropOutside={crossDrop ? (from, zone) => !native.permissions.has(section.items[from].id) && moveToSection(section.items[from], zone) : undefined}
                     >
                       {section.items.map((task, i) => (
                         <div key={task.id} data-sort-row data-tip={i === 0 ? 'drag' : undefined}>
@@ -708,7 +718,7 @@ export function TaskList() {
                             activeTimer={activeTimer}
                             onStartTimer={() => startTimer.mutate(task.id, { onError })}
                             onStopTimer={() => stopTimer.mutate(undefined, { onError })}
-                            onDuplicate={() =>
+                            onDuplicate={native.permissions.has(task.id)?undefined:() =>
                               duplicateTask.mutate(
                                 { task },
                                 {
@@ -717,18 +727,18 @@ export function TaskList() {
                                 },
                               )
                             }
-                            onDelete={() => deferredDelete(task)}
-                            onToggleDone={() => toggleDone(task)}
+                            onDelete={native.permissions.has(task.id)?undefined:() => deferredDelete(task)}
+                            onToggleDone={canEditTask(native.permissions.get(task.id),native.actor)?() => toggleDone(task):undefined}
                             subtasks={childrenOf.get(task.id)}
-                            hasBlocks={workflow.read<unknown[]>(blockFeatureKey(task.id), []).length > 0}
+                            hasBlocks={native.permissions.has(task.id) ? native.catalog.workflow.some(w=>w.key===blockFeatureKey(task.id) && Array.isArray(w.value) && w.value.length>0) : workflow.read<unknown[]>(blockFeatureKey(task.id), []).length > 0}
                             forceExpanded={matchedInside.has(task.id)}
                             childQuery={matchedInside.has(task.id) ? query : undefined}
                             hideDoneSubtasks={!view.showDone}
                             table={table}
-                            onRename={(name) => updateTask.mutate({ id: task.id, fields: { name } }, { onError })}
+                            onRename={!canEditTask(native.permissions.get(task.id),native.actor)?undefined:(name) => updateTask.mutate({ id: task.id, fields: { name } }, { onError })}
                             picked={selection.picked.has(task.id)}
                             cursor={selection.cursor === task.id}
-                            onPick={table ? (e) => selection.pick(e, task.id) : undefined}
+                            onPick={table && !native.permissions.has(task.id) ? (e) => selection.pick(e, task.id) : undefined}
                           />
                         </div>
                       ))}
@@ -737,8 +747,8 @@ export function TaskList() {
                 </div>
               )
             })}
-            {sections.length === 0 && !(tasks.length===0&&hasIncoming&&!folder&&!filtersActive&&!query) &&
-              (tasks.length === 0 ? (
+            {sections.length === 0 &&
+              (tasks.length === 0 && listing ? <p className="py-4 text-sm text-text-secondary" role="status">Пока нет доступных задач.</p> : tasks.length === 0 ? (
                 <EmptyState
                   title="Создайте первую задачу"
                   action={
@@ -762,8 +772,8 @@ export function TaskList() {
       {table && taskView === 'list' && pickedTasks.length > 0 && (
         <BulkBar
           tasks={pickedTasks}
-          statuses={statuses}
-          model={model}
+          statuses={statuses.filter(s=>s.workspace_id===workspaceId)}
+          model={personalModel}
           panel={bulkPanel}
           onPanel={setBulkPanel}
           onStage={(id) => bulkStage(pickedTasks, id)}

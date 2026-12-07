@@ -1,3 +1,4 @@
+import {useTaskAccess} from '../lib/nativeTasks'
 import {StageLoad} from './ReviewTools'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -59,7 +60,7 @@ export function TaskBoard({
         const plan = col.items.reduce((a, t) => a + t.planned_hours, 0)
         const fact = col.items.reduce((a, t) => a + rollupFact(t, childrenOf.get(t.id)), 0)
         const dragging = dragId ? byId.get(dragId) : undefined
-        const canDrop = !!dragging && (dragging.status_id ?? 'none') !== col.id
+        const canDrop = !!dragging && (!col.status || col.status.workspace_id===dragging.workspace_id) && (dragging.status_id ?? 'none') !== col.id
         return (
           <section
             key={col.id}
@@ -81,7 +82,7 @@ export function TaskBoard({
               const task = byId.get(e.dataTransfer.getData(TASK_DRAG_TYPE))
               setOver(null)
               setDragId(null)
-              if (task && (task.status_id ?? 'none') !== col.id) onMoveStage(task, col.status?.id ?? null)
+              if (task && canDrop && (task.status_id ?? 'none') !== col.id) onMoveStage(task, col.status?.id ?? null)
             }}
           >
             <header className="flex items-center gap-2 px-1.5 pt-0.5">
@@ -162,6 +163,7 @@ function BoardCard({
   onStopTimer: () => void
 }) {
   const navigate = useNavigate()
+  const {editable}=useTaskAccess(task.id)
   const running = runningWithin(task, subtasks, activeTimer?.task_id)
   useTicker(running)
   const today = todayStr()
@@ -170,7 +172,7 @@ function BoardCard({
 
   return (
     <article
-      draggable
+      draggable={editable}
       onDragStart={(e) => {
         e.dataTransfer.setData(TASK_DRAG_TYPE, task.id)
         e.dataTransfer.effectAllowed = 'move'
@@ -205,7 +207,7 @@ function BoardCard({
         <span className={`tabular ml-auto ${running ? 'font-medium text-accent-text' : 'text-text-secondary'}`}>
           {running && activeTimer ? formatClock(activeTimer.started_at) : task.planned_hours > 0 ? `${formatHoursRu(fact)} / ${formatHoursRu(task.planned_hours)}` : fact > 0 ? formatHoursRu(fact) : ''}
         </span>
-        {!done && (
+        {!done && (editable || running) && (
           <button
             type="button"
             onClick={running ? onStopTimer : onStartTimer}

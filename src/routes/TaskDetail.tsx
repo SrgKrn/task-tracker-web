@@ -34,7 +34,8 @@ import { Menu, usePopoverMode, type MenuItem } from '../components/Popover'
 import { describeError, useToast } from '../lib/Toast'
 import { formatDueDate, todayStr } from '../lib/period'
 import { useGroupModel } from '../lib/groups'
-import { useStatuses } from '../lib/queries/statuses'
+import { canEditTask, useNativeTasks } from '../lib/nativeTasks'
+import { useTaskStatuses } from '../lib/queries/statuses'
 import {
   useCreateNextSprint,
   useDeleteTask,
@@ -68,18 +69,21 @@ export function TaskDetail() {
   const onError = (error: unknown) => showError(describeError(error))
 
   const { data: task, isFetched } = useTask(id)
+  const native=useNativeTasks()
+  const grant=native.permissions.get(id??'')
+  const editable=canEditTask(grant,native.actor)
   const [params,setParams] = useSearchParams()
   const scope = taskScope(params)
   const {data: workspaces} = useWorkspaces()
   const features = useTaskFeatures(task?.workspace_id,task?.id)
-  const kpiEnabled = !!workspaces?.find(w=>w.id===task?.workspace_id)?.kpi_enabled
+  const kpiEnabled = grant ? native.catalog.kpiWorkspaces.includes(task?.workspace_id??'') : !!workspaces?.find(w=>w.id===task?.workspace_id)?.kpi_enabled
   const hasKpi = !!task && kpiEnabled && taskUsesKpi(task)
   const kpiTab = hasKpi && params.get('tab') === 'kpi'
   const { data: original } = useTask(task?.duplicated_from ?? undefined)
-  const { data: allTasks = [] } = useTasks()
-  const model = useGroupModel()
+  const { data: allTasks = [] } = useTasks(true)
+  const model = useGroupModel(task?.workspace_id)
   const method = usePriorityMethod()
-  const { data: statuses = [] } = useStatuses()
+  const { data: statuses = [] } = useTaskStatuses(task?.workspace_id)
   const { data: activeTimer } = useActiveTimer()
 
   const updateTask = useUpdateTask()
@@ -164,7 +168,7 @@ export function TaskDetail() {
 
   const isSubtask = !!task.parent_id
   // куда возвращаться: у подзадачи — в её спринт, а не в общий список
-  const backTo = scope ? '/tasks'+scope : parent ? `/tasks/${parent.id}` : '/tasks'
+  const backTo = parent ? `/tasks/${parent.id}${scope}` : '/tasks'+scope
   const fromDesk = !!parent && location.state?.subtaskDesk === parent.id
   const goBack = () => fromDesk ? navigate(-1) : navigate(backTo)
 
@@ -191,7 +195,7 @@ export function TaskDetail() {
 
   // подзадачу можно перенести в другой спринт; спринтом может быть только головная задача
   const sprintOptions = isSubtask
-    ? allTasks.filter((t) => !t.parent_id && t.id !== task.id).map((t) => ({ id: t.id, name: t.name }))
+    ? allTasks.filter((t) => !t.parent_id && t.workspace_id===task.workspace_id && t.id !== task.id).map((t) => ({ id: t.id, name: t.name }))
     : undefined
 
   /**
@@ -377,6 +381,7 @@ export function TaskDetail() {
             <button
               type="button"
               data-tip="stage"
+              disabled={!editable}
               onClick={(e) => (popoverMode ? setStageAnchor(e.currentTarget) : setStageOpen(true))}
               aria-haspopup="dialog"
               className="flex min-h-9 items-center gap-1.5 rounded-full border border-border bg-surface px-3 text-sm font-medium text-text"
@@ -387,9 +392,9 @@ export function TaskDetail() {
                 aria-hidden
               />
               {status?.label ?? 'Без этапа'}
-              <ChevronDown size={13} className="text-text-tertiary" />
+              {editable && <ChevronDown size={13} className="text-text-tertiary" />}
             </button>
-            <button
+            {(editable||isRunning) && <button
               type="button"
               onClick={() => (isRunning ? stopTimer.mutate(undefined, { onError }) : startTimer.mutate(task.id, { onError }))}
               aria-label={isRunning ? 'Остановить учёт' : 'Начать учёт'}
@@ -399,10 +404,10 @@ export function TaskDetail() {
               }`}
             >
               {isRunning ? <StopGlyph size={10} color="var(--on-accent)" /> : <Play size={14} />}
-            </button>
-            <Button variant="ghost" className="w-[var(--tap)] px-0" aria-label="Действия с задачей" title="Действия" onClick={(e) => (popoverMode ? setMenuAnchor(e.currentTarget) : setMenuOpen(true))}>
+            </button>}
+            {!grant && <Button variant="ghost" className="w-[var(--tap)] px-0" aria-label="Действия с задачей" title="Действия" onClick={(e) => (popoverMode ? setMenuAnchor(e.currentTarget) : setMenuOpen(true))}>
               <MoreDots size={18} />
-            </Button>
+            </Button>}
             <button
               type="button"
               onClick={() => fromDesk ? goBack() : navigate('/tasks'+scope)}
@@ -449,9 +454,9 @@ export function TaskDetail() {
               <span key={v.item.id} className="flex min-w-0 items-center gap-1.5">
                 {i > 0 && <span aria-hidden>·</span>}
                 {v.group.show_in_list && <ClientDot color={v.item.color} />}
-                <Link to={`/items/${v.item.id}`} title={v.group.item_name} className="truncate underline-offset-4 hover:underline">
+                {grant ? <span>{v.item.name}</span> : <Link to={`/items/${v.item.id}`} title={v.group.item_name} className="truncate underline-offset-4 hover:underline">
                   {v.item.name}
-                </Link>
+                </Link>}
               </span>
             ))}
           </span>
@@ -480,8 +485,9 @@ export function TaskDetail() {
           />
         ) : (
           <h1
-            title="Нажмите, чтобы переименовать"
+            title={editable?"Нажмите, чтобы переименовать":undefined}
             onClick={() => {
+              if(!editable)return
               setDraftName(task.name)
               setRenaming(true)
             }}
@@ -507,7 +513,7 @@ export function TaskDetail() {
           ]} onChange={selectTab}/>}
         {features.isError && <p className="text-sm text-danger-text" role="alert">{describeError(features.error)}</p>}
         {!kpiTab && !deskTab && <>
-        <SprintComparison key={task.id} task={task} total={fact}/>
+        {!grant && <SprintComparison key={task.id} task={task} total={fact}/>}
         {/* факт и срок — одной плашкой во всю ширину (0.69). В половине ширины «10 ч 52 мин»
             обрезалось до «10 ч …»: главная цифра карточки не читалась. Полоска вместо кольца:
             план — заливка, перерасход — янтарный хвост за отметкой плана, красный — только у
@@ -516,6 +522,7 @@ export function TaskDetail() {
           <div className="flex items-start gap-3">
             <button
               type="button"
+              disabled={!editable}
               onClick={() => setFactOpen(true)}
               aria-label={`Факт ${formatHoursMinutes(fact)}, изменить`}
               className="-m-1 flex min-w-0 flex-1 flex-col rounded-sm p-1 text-left active:bg-surface-sunken"
@@ -532,7 +539,7 @@ export function TaskDetail() {
               <span className={`text-xs ${overdue ? 'font-medium text-danger-text' : 'text-text-secondary'}`}>
                 {overdue ? 'Срок прошёл' : 'Срок'}
               </span>
-              <DatePicker small value={task.end_date} onChange={(v) => saveField({ end_date: v })} ariaLabel="Срок" />
+              {!editable ? <span>{task.end_date?formatDueDate(task.end_date):"Не задан"}</span> : <DatePicker small value={task.end_date} onChange={(v) => saveField({ end_date: v })} ariaLabel="Срок" />}
             </div>
           </div>
           <small data-feature="14">{task.planned_hours>=fact?'Осталось по плану':'Сверх плана'} · {formatHoursMinutes(Math.abs(task.planned_hours-fact))}</small>
@@ -543,10 +550,10 @@ export function TaskDetail() {
       </div>
 
       {deskTab ? <SprintDesk key={task.id} parent={task} subtasks={subtasks} fact={fact} scope={scope}/> : kpiTab ? (features.data
-        ? <TaskKpiPanel key={task.id} task={task} data={features.data}/>
+        ? <TaskKpiPanel readOnly={!editable} shared={!!grant} key={task.id} task={task} data={features.data}/>
         : features.isLoading && <p className="px-5 py-3 text-sm text-text-secondary" role="status">Загружаем показатели…</p>) : <>
-      <SprintTools key={task.id} task={task}/>
-      {method !== 'none' && (
+      {!grant && <SprintTools key={task.id} task={task}/>}
+      {!grant && method !== 'none' && (
         <div className="px-5 pb-4">
           <PriorityField task={task} method={method} tasks={allTasks} />
         </div>
@@ -554,8 +561,8 @@ export function TaskDetail() {
 
       {/* свойства — строками, как в Asana: группы, план, начало, ставка, «ежедневная» */}
       <div className="px-5">
-        <TaskForm initial={formValues} statuses={statuses} compact hideStage hideDue sprints={sprintOptions} onFieldChange={saveField}
-          extraRows={features.data && <TaskFeatureRows key={task.id} task={task} data={features.data} enabled={kpiEnabled} pending={updateTask.isPending}
+        <TaskForm workspaceId={task.workspace_id} shared={!!grant} readOnly={!editable} initial={formValues} statuses={statuses} compact hideStage hideDue sprints={sprintOptions} onFieldChange={saveField}
+          extraRows={features.data && <TaskFeatureRows readOnly={!editable} key={task.id} task={task} data={features.data} enabled={kpiEnabled} pending={updateTask.isPending}
             onApply={value=>updateTask.mutate({id:task.id,fields:{kpi_applies:value}},{onError})}/>}/>
       </div>
 
@@ -563,7 +570,7 @@ export function TaskDetail() {
       <div className="flex flex-col gap-6 px-5 pt-6 pb-4 lg:flex-1">
         <section className="flex flex-col gap-2.5">
           <h2 className="text-md font-semibold text-text">Описание</h2>
-          <TaskDescription task={task} /><AcceptanceCriteria key={task.id} task={task}/>
+          <TaskDescription task={task} readOnly={!editable} /><AcceptanceCriteria readOnly={!editable} key={task.id} task={task}/>
         </section>
 
         {!isSubtask && (
@@ -577,8 +584,8 @@ export function TaskDetail() {
               scope={scope}
               subtasks={subtasks}
               statuses={statuses}
-              onApplyStatus={(statusId) => saveField({ status_id: statusId })}
-              onNextSprint={() => setNextSprint(true)}
+              onApplyStatus={editable ? (statusId) => saveField({ status_id: statusId }) : undefined}
+              onNextSprint={grant ? undefined : () => setNextSprint(true)}
               onOpenDesk={hasDesk ? () => { selectTab('subtasks'); document.querySelector('.task-detail-pane h1')?.scrollIntoView({ block: 'center' }) } : undefined}
             />
           </section>
@@ -599,21 +606,22 @@ export function TaskDetail() {
             taskNames={subtasks.length ? new Map(subtasks.map((c) => [c.id, c.name])) : undefined}
             title={null}
             emptyText="Договор, ТЗ, скриншоты — откроются прямо отсюда"
+            readOnly={!editable}
             catchFiles
           />
         </section>
       </div>
 
       {/* внизу — комментарий; пока поле пустое, кнопка справа — старт/стоп учёта */}
-      <div data-tip="timer" className="compose-bar sticky z-30 lg:bottom-0">
+      {(!grant || grant.access>=2) && <div data-tip="timer" className="compose-bar sticky z-30 lg:bottom-0">
         <CommentBar
           taskId={task.id}
           running={isRunning}
-          onStart={() => startTimer.mutate(task.id, { onError })}
+          onStart={editable ? () => startTimer.mutate(task.id, { onError }) : undefined}
           onStop={() => stopTimer.mutate(undefined, { onError })}
-          onAttach={toFiles}
+          onAttach={editable ? toFiles : undefined}
         />
-      </div>
+      </div>}
 
       </>}
       {stageAnchor && (
@@ -640,7 +648,7 @@ export function TaskDetail() {
                 }
               },
             ),
-            { label: 'Настроить этапы…', separated: true, onSelect: () => navigate('/statuses') },
+            ...(!grant ? [{ label: 'Настроить этапы…', separated: true, onSelect: () => navigate('/statuses') }] : []),
           ]}
         />
       )}
@@ -690,9 +698,9 @@ export function TaskDetail() {
             )
           })}
         </ListGroup>
-        <Link to="/statuses" className="min-h-11 self-start py-2 text-sm font-medium text-accent-text">
+        {!grant && <Link to="/statuses" className="min-h-11 self-start py-2 text-sm font-medium text-accent-text">
           Настроить этапы
-        </Link>
+        </Link>}
       </Sheet>
 
       <Sheet anchored open={factOpen} onClose={() => setFactOpen(false)} title="Факт">
@@ -879,7 +887,7 @@ export function TaskDetail() {
         open={subtracting !== null}
         minutes={subtracting ?? 15}
         factHours={task.fact_hours}
-        entries={entries}
+        entries={native.actor ? entries.filter(e=>e.user_id===native.actor) : entries}
         activeTimer={isRunning ? activeTimer : null}
         adjustDateLabel={new Date(`${adjustDate}T00:00:00`)
           .toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}

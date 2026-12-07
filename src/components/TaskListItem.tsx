@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useMatch, useNavigate } from 'react-router-dom'
+import {useTaskAccess} from '../lib/nativeTasks'
 import { PlayGlyph, Ring, StopGlyph, type RingState } from './Ring'
 import { SubtaskList } from './SubtaskList'
 import { ClientDot, Collapse, MOD_KEY } from './ui'
@@ -149,10 +150,11 @@ export function TaskListItem({
 
   /** зажали кольцо: «Готово» доигрывает на строке, потом меняется этап */
   const [finishing, setFinishing] = useState(false)
+  const {grant,editable,addChild}=useTaskAccess(task.id)
   const done = !!status?.is_final || finishing
   // первая подзадача открытого спринта — из «ящика» свайпа, а не полосой под каждым спринтом
   // «ящик» есть только там, где строке дали действия (список задач), — туда и кладём
-  const addSubtaskAction = expandable && !task.parent_id && !done && (!!onDuplicate || !!onDelete)
+  const addSubtaskAction = expandable && !task.parent_id && !done && (grant ? addChild : !!onDuplicate || !!onDelete)
   const actionCount = [onUnplan, onDuplicate, onDelete, addSubtaskAction].filter(Boolean).length
   const actionsWidth = actionCount * ACTION_WIDTH
   const swipeable = actionCount > 0 || !!onToggleDone
@@ -389,7 +391,7 @@ export function TaskListItem({
   const menuItems: RowMenuItem[] = [
     { label: 'Открыть', onSelect: () => navigate(`/tasks/${task.id}`) },
     ...(table && onRename ? [{ label: 'Переименовать', hint: 'F2', onSelect: startRename }] : []),
-    isRunning ? { label: 'Остановить учёт', onSelect: onStopTimer } : { label: 'Начать учёт', onSelect: onStartTimer },
+    ...(isRunning || editable ? [isRunning ? { label: 'Остановить учёт', onSelect: onStopTimer } : { label: 'Начать учёт', onSelect: onStartTimer }] : []),
     ...(onToggleDone
       ? [{ label: done ? 'Вернуть в работу' : 'Готово', hint: table ? `${MOD_KEY}+Enter` : undefined, onSelect: onToggleDone }]
       : []),
@@ -465,7 +467,7 @@ export function TaskListItem({
         state={ringState}
         // под учётом центр заливается терракотой — видно издалека, что идёт (0.60)
         centerBg={isRunning && !done ? 'var(--accent)' : 'var(--row-bg)'}
-        onClick={() => {
+        onClick={editable || isRunning ? () => {
           // удержание уже отметило «Готово» — отпускание пальца не должно ещё и запускать учёт
           if (held.current) {
             held.current = false
@@ -476,7 +478,7 @@ export function TaskListItem({
           // идёт подзадача — кольцо спринта её останавливает; иначе учёт идёт в сам спринт
           if (isRunning) onStopTimer()
           else onStartTimer()
-        }}
+        } : undefined}
         // с названием: на экране десять одинаковых «Начать учёт» диктору не различить
         ariaLabel={`${isRunning ? 'Остановить учёт' : 'Начать учёт'}: ${task.name}`}
       >
@@ -486,10 +488,10 @@ export function TaskListItem({
           <StopGlyph color="var(--on-accent)" size={size < 28 ? 7 : 8} />
         ) : quietRing ? (
           <span className="flex opacity-0 transition-opacity group-hover/ring:opacity-100 group-focus-within/ring:opacity-100">
-            <PlayGlyph size={size < 28 ? 7 : 8} />
+            {editable && <PlayGlyph size={size < 28 ? 7 : 8} />}
           </span>
         ) : (
-          <PlayGlyph size={size < 28 ? 7 : 8} />
+          editable ? <PlayGlyph size={size < 28 ? 7 : 8} /> : null
         )}
       </Ring>
       {onToggleDone && <span className="ring-charge" aria-hidden />}

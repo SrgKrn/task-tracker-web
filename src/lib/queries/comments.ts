@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../supabaseClient'
+import {sharedCommand,useNativeTasks} from '../nativeTasks'
 import type { Comment } from '../types'
 
 export function useComments(taskId: string | undefined) {
@@ -19,13 +20,17 @@ export function useComments(taskId: string | undefined) {
 }
 
 export function useAddComment() {
+  const {permissions}=useNativeTasks()
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async ({ taskId, body }: { taskId: string; body: string }) => {
+      if(permissions.has(taskId)){await sharedCommand({action:'comment',task:taskId,body});return}
       const { error } = await supabase.from('comments').insert({ task_id: taskId, body })
       if (error) throw error
     },
-    onSuccess: (_data, variables) => qc.invalidateQueries({ queryKey: ['comments', variables.taskId] }),
+    onSuccess: (_data, {taskId}) => Promise.all([
+      qc.invalidateQueries({queryKey:['comments',taskId]}),qc.invalidateQueries({queryKey:['team-discussion']}),
+    ]),
   })
 }
 

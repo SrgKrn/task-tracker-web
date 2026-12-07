@@ -41,18 +41,18 @@ function ValueEditor({field,initial,task,close}:{field:TaskField;initial:string;
   </Sheet>
 }
 
-export function TaskFeatureRows({task,data,enabled,onApply,pending}:{task:Task;data:TaskFeatures;enabled:boolean;onApply:(v:boolean)=>void;pending:boolean}) {
+export function TaskFeatureRows({task,data,enabled,onApply,pending,readOnly=false}:{readOnly?:boolean;task:Task;data:TaskFeatures;enabled:boolean;onApply:(v:boolean)=>void;pending:boolean}) {
   const [editing,setEditing]=useState<TaskField|null>(null)
   const raw=(id:string)=>data.values.find(v=>v.task_id===task.id && v.field_id===id)?.value??''
   return <>
-    {data.fields.filter(f=>!f.archived).map(f=><button key={f.id} type="button" onClick={()=>setEditing(f)}
+    {data.fields.filter(f=>!f.archived).map(f=><button key={f.id} type="button" disabled={readOnly} onClick={()=>setEditing(f)}
       className="flex min-h-12 w-full items-baseline gap-3 px-3 py-3 text-left text-base hover:bg-surface-sunken">
       <span className="min-w-0 max-w-[55%] shrink-0 wrap-anywhere text-text-secondary">{f.name}</span>
       <span className={'ml-auto min-w-0 whitespace-break-spaces wrap-anywhere '+(raw(f.id)?'text-text':'text-text-tertiary')}>{raw(f.id)?displayField(f,raw(f.id)):'Не задано'}</span>
       <ChevronDown size={14} className="shrink-0 text-text-tertiary"/>
     </button>)}
     {enabled && <div className="flex min-h-12 items-center justify-between gap-3 px-3">
-      <span className="text-base text-text-secondary">Применять KPI</span><Switch on={taskUsesKpi(task)} disabled={pending} ariaLabel="Применять KPI" onChange={onApply}/>
+      <span className="text-base text-text-secondary">Применять KPI</span><Switch on={taskUsesKpi(task)} disabled={readOnly||pending} ariaLabel="Применять KPI" onChange={onApply}/>
     </div>}
     {editing && <ValueEditor field={editing} initial={raw(editing.id)} task={task} close={()=>setEditing(null)}/>}
   </>
@@ -64,7 +64,8 @@ const statusTone = {
   danger: 'bg-danger-soft text-danger-text',
 }
 
-function MetricStatus({metric, value, onChange}: {
+function MetricStatus({metric, value, onChange,readOnly=false}: {
+  readOnly?:boolean
   metric: string
   value: KpiResult['completed']
   onChange: (value: KpiResult['completed']) => void
@@ -72,7 +73,7 @@ function MetricStatus({metric, value, onChange}: {
   const id = value === null ? 'empty' : value ? 'done' : 'missed'
   const status = kpiStatuses[id]
   return <div className="relative inline-flex min-h-11 shrink-0 items-center">
-    <select aria-label={'Статус KPI · '+metric} value={id}
+    <select disabled={readOnly} aria-label={'Статус KPI · '+metric} value={id}
       onChange={e=>onChange(kpiStatuses[e.currentTarget.value as keyof typeof kpiStatuses].value)}
       className="peer absolute inset-0 h-full w-full cursor-pointer appearance-none opacity-0 text-md">
       {Object.entries(kpiStatuses).map(([key,choice])=><option key={key} value={key}>{choice.label}</option>)}
@@ -117,7 +118,7 @@ function MetricValues({task,metric,initial:current,close}:{task:Task;metric:Metr
   </Sheet>
 }
 
-function MetricCard({metric,result,task}:{metric:Metric;result:KpiResult;task:Task}) {
+function MetricCard({metric,result,task,readOnly}:{readOnly:boolean;metric:Metric;result:KpiResult;task:Task}) {
   const [help,setHelp]=useState(false)
   const [editing,setEditing]=useState(false)
   const [pending,setPending]=useState<KpiResult['completed'] | undefined>(undefined)
@@ -140,7 +141,7 @@ function MetricCard({metric,result,task}:{metric:Metric;result:KpiResult;task:Ta
             <span aria-hidden className="flex size-4 items-center justify-center rounded-full border border-border-strong text-xs font-medium">?</span>
           </button>}
         </div>
-        <button type="button" aria-label={'Изменить план и факт · '+metric.name} title="Изменить план и факт"
+        <button type="button" disabled={readOnly} aria-label={'Изменить план и факт · '+metric.name} title="Изменить план и факт"
           onClick={()=>setEditing(true)}
           className="flex min-h-7 max-w-full flex-wrap items-center gap-x-2.5 rounded-xs text-left text-sm text-text-secondary hover:bg-surface-sunken">
           {([['План',result.plan],['Факт',result.actual]] as const).map(([label,n])=>
@@ -149,14 +150,14 @@ function MetricCard({metric,result,task}:{metric:Metric;result:KpiResult;task:Ta
           <Pencil size={12} className="shrink-0 text-text-tertiary"/>
         </button>
       </div>
-      <MetricStatus metric={metric.name} value={completed} onChange={chooseStatus}/>
+      <MetricStatus readOnly={readOnly} metric={metric.name} value={completed} onChange={chooseStatus}/>
     </div>
     {help && <p id={'condition-'+metric.id} className="mt-1 whitespace-pre-wrap wrap-anywhere border-t border-divider py-2 text-sm text-text-secondary">{metric.description}</p>}
     {editing && <MetricValues task={task} metric={metric} initial={{...result,completed}} close={()=>setEditing(false)}/>}
   </Card>
 }
 
-export function TaskKpiPanel({task,data}:{task:Task;data:TaskFeatures}) {
+export function TaskKpiPanel({task,data,readOnly=false,shared=false}:{task:Task;data:TaskFeatures;readOnly?:boolean;shared?:boolean}) {
   const queryClient=useQueryClient()
   const metrics=data.metrics.filter(m=>!m.archived)
   const all=new Map(data.results.filter(v=>v.task_id===task.id).map(v=>[v.metric_id,v]))
@@ -165,10 +166,10 @@ export function TaskKpiPanel({task,data}:{task:Task;data:TaskFeatures}) {
     <div className="flex items-baseline justify-between gap-3"><h2 className="text-md font-semibold text-text">Показатели</h2>
       {metrics.length>0&&<span className="tabular text-sm text-text-secondary">Выполнено {done} из {metrics.length}</span>}</div>
     {metrics.length>0 && <ul aria-label="Метрики" className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] items-start gap-1.5">
-      {metrics.map(m=><li key={m.id} className="min-w-0"><MetricCard metric={m} result={all.get(m.id)??emptyKpi} task={task}/></li>)}
+      {metrics.map(m=><li key={m.id} className="min-w-0"><MetricCard readOnly={readOnly} metric={m} result={all.get(m.id)??emptyKpi} task={task}/></li>)}
     </ul>}
     {!metrics.length&&<p className="text-sm text-text-secondary">Добавьте метрику в настройках KPI, чтобы заполнить план и факт.</p>}
-    <Link to="/settings/kpi" onClick={()=>switchWorkspace(task.workspace_id,queryClient)}
-      className="self-start py-2 text-sm font-medium text-accent-text">Настроить метрики</Link>
+    {!shared && <Link to="/settings/kpi" onClick={()=>switchWorkspace(task.workspace_id,queryClient)}
+      className="self-start py-2 text-sm font-medium text-accent-text">Настроить метрики</Link>}
   </section>
 }

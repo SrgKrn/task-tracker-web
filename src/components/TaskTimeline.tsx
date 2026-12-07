@@ -67,7 +67,8 @@ export function TaskTimeline({ taskId, isRunning }: { taskId: string; isRunning:
   const { data: comments = [] } = useComments(taskId)
   const sharing=useAccountSharing()
   const discussion=useTeamDiscussion(sharing.data?.tasks.some(t=>t.id===taskId)?taskId:undefined)
-  const others=(discussion.data??[]).filter(c=>c.author_id!==sharing.data?.me.id)
+  const shared=sharing.data?.tasks.some(t=>t.id===taskId && t.access<5)
+  const others=(discussion.data??[]).filter(c=>shared || c.author_id!==sharing.data?.me.id)
   const attributed=new Set(others.map(c=>c.id))
   // только что отправленный комментарий прилетает из поля на своё место в ленте (0.60)
   const feedRef = useRef<HTMLDivElement>(null)
@@ -163,6 +164,7 @@ export function TaskTimeline({ taskId, isRunning }: { taskId: string; isRunning:
                     {entry ? (
                       <button
                         type="button"
+                        disabled={!!sharing.data && entry.user_id!==sharing.data.me.id}
                         onClick={() => setNoting(entry)}
                         className="self-start text-left text-base leading-[1.4] text-text"
                       >
@@ -200,6 +202,7 @@ export function TaskTimeline({ taskId, isRunning }: { taskId: string; isRunning:
                     {entry && note && (
                       <button
                         type="button"
+                        disabled={!!sharing.data && entry.user_id!==sharing.data.me.id}
                         onClick={() => setNoting(entry)}
                         className="self-start rounded-sm bg-surface-sunken px-2.5 py-1.5 text-left text-sm leading-[1.45] text-text"
                         style={{ overflowWrap: 'anywhere' }}
@@ -214,7 +217,8 @@ export function TaskTimeline({ taskId, isRunning }: { taskId: string; isRunning:
                   {entry && (
                     <button
                       type="button"
-                      onClick={() => setNoting(entry)}
+                      disabled={!!sharing.data && entry.user_id!==sharing.data.me.id}
+                        onClick={() => setNoting(entry)}
                       aria-label={note ? 'Изменить комментарий к записи' : 'Комментарий к записи'}
                       title="Комментарий к этой строке"
                       className={`hit-44 flex h-5 w-5 shrink-0 items-center justify-center ${note ? 'text-accent-text' : 'text-text-tertiary'}`}

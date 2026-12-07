@@ -1,3 +1,4 @@
+import {NativeTasksProvider} from '../lib/nativeTasks'
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useSharingSync } from '../lib/accountSharing'
@@ -142,5 +143,5 @@ function WorkspaceGate() {
   const { data: workspaces, isLoading, isError } = useWorkspaces()
   if (isLoading) return null
   if (!isError && workspaces) pickInitialWorkspace(workspaces)
-  return <SignedIn />
+  return <NativeTasksProvider><SignedIn /></NativeTasksProvider>
 }

@@ -1,3 +1,4 @@
+import {useNativeTasks} from './nativeTasks'
 import { useMemo } from 'react'
 import { useGroupItems, useGroups } from './queries/groups'
 import type { Group, GroupItem, LabelColor, Task } from './types'
@@ -70,11 +71,16 @@ export function buildGroupModel(groups: Group[], items: GroupItem[], loading = f
   }
 }
 
-export function useGroupModel(): GroupModel {
+export function useGroupModel(scope?:string): GroupModel {
+  const {catalog} = useNativeTasks()
   const { data: groups = [], isLoading: groupsLoading } = useGroups()
   const { data: items = [], isLoading: itemsLoading } = useGroupItems()
   const loading = groupsLoading || itemsLoading
-  return useMemo(() => buildGroupModel(groups, items, loading), [groups, items, loading])
+  return useMemo(() => {
+    if(!scope) return buildGroupModel(groups,items,loading)
+    const include=(row:{workspace_id:string})=>scope==='all'||row.workspace_id===scope
+    return buildGroupModel([...groups,...catalog.groups].filter(include),[...items,...catalog.items].filter(include),loading)
+  }, [groups,items,loading,scope,catalog])
 }
 
 /**

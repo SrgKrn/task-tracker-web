@@ -56,7 +56,7 @@ export function TeamJoin() {
         !info||!('name' in info)?<p role="status">Проверяем приглашение…</p>:
         <><p className="text-sm text-text-secondary">{scopeNames[info.kind]} · {info.workspace}</p>
           <h1 className="break-words text-2xl font-semibold text-text">{info.name}</h1>
-          <p className="text-text-secondary">{info.issuer} приглашает вас {info.kind==='task'?'в эту задачу':info.flat?'к задачам с этим значением во всех проектах пространства':'к текущим и будущим задачам этой карточки'}.</p>
+          <p className="text-text-secondary">{info.issuer} приглашает вас {info.kind==='task'?'в задачу. Если это спринт, вы также увидите его текущие и будущие подзадачи':info.flat?'к задачам с этим значением во всех проектах пространства':'к текущим и будущим задачам этой карточки'}.</p>
           <div className="flex gap-2 rounded-sm bg-surface-sunken p-3"><Shield size={18}/><div>
             <strong>{roleName(info.level,info.kind==='task')}</strong><p className="text-sm text-text-secondary">{roleHelp(info.level,info.kind)}</p>
           </div></div>

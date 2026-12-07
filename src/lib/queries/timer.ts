@@ -1,3 +1,4 @@
+import {useNativeTasks} from '../nativeTasks'
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { toDateString } from '../period'
 import { applyTimerLocally, projectTimer, rollbackTimer } from '../timerLogic'
@@ -16,8 +17,10 @@ import { entrySeconds } from '../time'
 import type { ActiveTimer, TimeEntry } from '../types'
 
 export function useTimeEntries(taskId: string | undefined) {
+  const {collaborative}=useNativeTasks()
   return useQuery({
     queryKey: ['time_entries', taskId],
+    refetchInterval:taskId && collaborative.has(taskId) ? 15000 : false,
     enabled: !!taskId,
     queryFn: async () => {
       const { data, error } = await supabase
@@ -55,6 +58,7 @@ export function useActiveTimer() {
 }
 
 function invalidateTimer(qc: QueryClient) {
+  qc.invalidateQueries({queryKey:['team-overview']})
   qc.invalidateQueries({ queryKey: ['active_timer'] })
   qc.invalidateQueries({ queryKey: ['tasks'] })
   qc.invalidateQueries({ queryKey: ['time_entries'] })
@@ -202,6 +206,7 @@ export function useAdjustFactHours() {
 
 /** всё, что зависит от записей времени: карточка, списки, кольцо «Сегодня», сводка */
 function invalidateTime(qc: ReturnType<typeof useQueryClient>, taskId?: string) {
+  qc.invalidateQueries({queryKey:['team-overview']})
   qc.invalidateQueries({ queryKey: ['tasks'] })
   if (taskId) qc.invalidateQueries({ queryKey: ['tasks', taskId] })
   qc.invalidateQueries({ queryKey: ['time_entries'] })

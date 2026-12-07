@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {useQueryClient} from '@tanstack/react-query'
-import { Outlet, useLocation, useMatch } from 'react-router-dom'
+import { Navigate, Outlet, useLocation, useMatch } from 'react-router-dom'
 import {sharedListing,taskScope,useAccountSharing} from '../lib/accountSharing'
-import {SharedContext,SharedTaskList} from '../components/SharedTaskFolders'
-import {SharedTaskDetail} from './SharedTaskDetail'
+import {SharedContext,SharedScopeTools} from '../components/SharedTaskFolders'
 import { Ring } from '../components/Ring'
 import { Overline } from '../components/ui'
 import { currentWeekRange, todayStr } from '../lib/period'
@@ -138,21 +137,26 @@ export function TaskWorkspace() {
   const selected=useMatch('/tasks/:id')?.params.id
   const sharing=useAccountSharing()
   const task=sharing.data?.tasks.find(t=>t.id===selected)
-  const sharedTask=task&&task.access<5?task:undefined
-  const ownWorkspace=task?.access===5?task.workspace_id:undefined
+  const scope=taskScope(new URLSearchParams(location.search))
+  const listing=scope&&sharing.data?sharedListing(sharing.data,scope):null
+  const destination=listing && (listing.node??listing.item)
+  const ownWorkspace=task?.access===5?task.workspace_id:destination?.access===5?destination.workspace_id:undefined
   const qc=useQueryClient()
   useEffect(()=>{
     if(ownWorkspace&&activeWorkspaceId()!==ownWorkspace)switchWorkspace(ownWorkspace,qc)
   },[selected,ownWorkspace,qc])
-  const scope=taskScope(new URLSearchParams(location.search))||(sharedTask?'?shared=1':'')
-  const listing=scope&&sharing.data?sharedListing(sharing.data,scope):null
   const hasDetail = location.pathname !== '/tasks'
   const dir = useNavDirection(location.pathname)
   const desktop = useMediaQuery('(min-width: 1024px)')
   const [listWidth, setListWidth] = useState(loadListWidth)
   // доска и календарь (0.64) — во всю ширину, карточка открывается справа своей ширины
   const view=useTaskView()[0]
-  const wide = !scope&&view !== 'list'
+  const wide = view !== 'list'
+  if(selected && new URLSearchParams(location.search).has('shared')){
+    const params=new URLSearchParams(location.search)
+    params.delete('shared')
+    return <Navigate replace to={{pathname:location.pathname,search:params.toString()}} state={location.state}/>
+  }
 
   return (
     <div className="lg:flex lg:items-start" style={desktop ? ({ '--list-w': `${listWidth}px` } as React.CSSProperties) : undefined}>
@@ -160,7 +164,11 @@ export function TaskWorkspace() {
         className={`${hasDetail ? 'hidden lg:block' : 'block'} task-list-pane sc lg:sc-fade`}
         data-wide={wide || undefined}
       >
-        {scope?(sharing.data&&listing?<SharedTaskList key={scope} data={sharing.data} listing={listing} scope={scope} selected={selected}/>:<p className="p-5 text-sm text-text-secondary" role="status">{sharing.isError?'Не удалось загрузить общие задачи.':'Загружаем задачи…'}</p>):<TaskList />}
+        {scope && !listing ? <p className="p-5" role="status">{sharing.isError?'Не удалось загрузить задачи.':'Загружаем задачи…'}</p> :
+          listing && !listing.available ? <p className="p-5" role="status">Доступ к разделу закрыт.</p> : <>
+            {listing && !listing.all && sharing.data && <SharedScopeTools key={scope} data={sharing.data} listing={listing} scope={scope}/>}
+            <TaskList listing={listing || undefined}/>
+          </>}
       </div>
       <PaneSplitter width={listWidth} onChange={setListWidth} />
       <div
@@ -170,8 +178,7 @@ export function TaskWorkspace() {
         {hasDetail ? (
           // карточка въезжает справа, как экран в iOS; соседняя — тоже, «назад» — слева
           <div key={location.pathname} className="route-enter lg:min-h-full" data-dir={dir}>
-            {sharedTask&&sharing.data?<SharedTaskDetail key={sharedTask.id} task={sharedTask} data={sharing.data} scope={scope}/>:
-              selected&&selected!=='new'&&sharing.isPending?null:<Outlet />}
+            {selected&&selected!=='new'&&sharing.isPending?null:<Outlet />}
           </div>
         ) : (
           scope?(sharing.data&&listing?<SharedContext key={scope} data={sharing.data} listing={listing}/>:null):<TaskWorkspaceEmpty />
